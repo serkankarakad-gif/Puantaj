@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="tr">
+<html lang="tr" class="acilista">
 <head>
 <meta charset="UTF-8">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta http-equiv="Content-Security-Policy" content="
   default-src 'self';
-  script-src 'self' https://www.gstatic.com https://www.google.com https://cdn.sheetjs.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net;
+  script-src 'self' 'sha256-Peu+zLVS2AU7H+FjAH4X4JGsk9YtklhMywThfia6OgM=' https://www.gstatic.com https://www.google.com https://cdn.sheetjs.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net;
   style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;
   font-src 'self' https://fonts.gstatic.com data:;
   img-src 'self' data: https:;
@@ -21,7 +21,7 @@
 <meta name="theme-color" content="#191c1e">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Puantaj Defterim — VIP Tam Sistem</title>
-<meta name="application-version" content="0.1.6.12">
+<meta name="application-version" content="0.1.6.13">
 
 <!-- ================= iOS / Safari "Ana ekrana ekle" desteği ================= -->
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -153,7 +153,173 @@
 <div id="cevrim-bant" style="display:none;position:fixed;top:0;left:0;right:0;z-index:8000;background:var(--gelmedi);color:#fff;text-align:center;font-size:12.5px;font-weight:700;padding:6px">📴 Çevrimdışısın — kayıtların telefonda, internet gelince eşitlenecek</div>
 
 <!-- ============ AÇILIŞ EKRANI ============ -->
-<div id="acilis"><div class="pd-launch"><span class="pd-mark" aria-hidden="true"><svg viewbox="0 0 40 40" fill="none"><path d="M6 7l11 4v23L6 29zM20 11l15-5v7l-9 3v4l8-3v6l-8 3v6l-6 2z" fill="currentColor"></path></svg></span><h1>Puantaj Defterim</h1><div class="pd-runner"><i></i></div></div><div class="acilis-surum-kimlik"></div></div>
+<div id="acilis"><canvas id="splashCanvas" aria-hidden="true"></canvas><button id="giris-atla" type="button" hidden>Animasyonu geç</button></div>
+<script>
+(function(){
+  "use strict";
+  const ekran=document.getElementById("acilis"),canvas=document.getElementById("splashCanvas");
+  const atla=document.getElementById("giris-atla"),ctx=canvas.getContext("2d");
+  const sakin=matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let sahneyiSurdur=null;
+  const damga=document.createElement("canvas");damga.width=damga.height=48;
+  const firca=damga.getContext("2d");
+  if(firca){
+    const g=firca.createRadialGradient(24,28,2,24,24,22);
+    g.addColorStop(0,"#e0f2fe99");g.addColorStop(.65,"#7dd3fc40");g.addColorStop(.9,"#29405266");g.addColorStop(1,"#f7fbff99");
+    firca.fillStyle=g;firca.beginPath();firca.arc(24,24,22,0,2*Math.PI);firca.fill();
+    firca.fillStyle="#ffffffdf";firca.beginPath();firca.ellipse(16,15,6,3,-.5,0,2*Math.PI);firca.fill();
+  }
+  const tamAci=2*Math.PI;
+  let raf=0, gosterildi=false, etkin=false, sonKare=0, zaman=0, carpildi=false;
+  let w=0,h=0,damlalar=[],sicramalar=[],izler=[],sonAdim=0;
+  function kartiAc(){
+    if(ekran.classList.contains("cam-acik"))return;
+    ekran.classList.add("cam-acik");atla.hidden=true;
+    document.documentElement.classList.remove("acilista");
+    document.dispatchEvent(new Event("giris-karti-acildi"));
+  }
+  function bitir(){
+    etkin=false;cancelAnimationFrame(raf);raf=0;kartiAc();ekran.hidden=true;
+  }
+  function boyut(){
+    w=window.innerWidth;h=window.innerHeight;
+    const oran=Math.min(window.devicePixelRatio||1,1.5);
+    canvas.width=Math.round(w*oran);canvas.height=Math.round(h*oran);
+    ctx.setTransform(oran,0,0,oran,0,0);
+  }
+  function cizgi(a,b,kalin,renk){
+    ctx.strokeStyle=renk;ctx.lineWidth=kalin;ctx.lineCap="round";
+    ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
+  }
+  function uzuv(x,y,x2,y2,r,r2,renk){
+    const p=Math.atan2(y2-y,x2-x)+Math.PI/2,dx=Math.cos(p),dy=Math.sin(p);
+    ctx.fillStyle=renk;ctx.beginPath();ctx.moveTo(x+dx*r,y+dy*r);
+    ctx.lineTo(x2+dx*r2,y2+dy*r2);ctx.arc(x2,y2,r2,p,p+Math.PI);
+    ctx.lineTo(x-dx*r,y-dy*r);ctx.arc(x,y,r,p+Math.PI,p);ctx.closePath();ctx.fill();
+  }
+  function kova(x,y,aci,olcek,renk){
+    ctx.save();ctx.translate(x,y);ctx.scale(olcek,olcek);ctx.rotate(aci);
+    ctx.fillStyle="#cbd5e1";ctx.strokeStyle=renk;ctx.lineWidth=1.8;
+    ctx.beginPath();ctx.moveTo(-12,-13);ctx.lineTo(12,-13);ctx.lineTo(9,13);ctx.lineTo(-9,13);
+    ctx.closePath();ctx.fill();ctx.stroke();ctx.fillStyle="#7dd3fc";
+    ctx.beginPath();ctx.ellipse(0,-14,14,6.5,0,0,tamAci);ctx.fill();ctx.restore();
+  }
+  function kosucu(x,zemin,p,kurul,tasiyor,renk,beyaz){
+    const ana=beyaz?"#1e293b":"#e2e8f0",golge=beyaz?"#475569":"#94a3b8";
+    const kalca=zemin-46-Math.abs(Math.cos(p))*7,egim=kurul?-.14:.24;
+    const ox=x+Math.sin(egim)*30,oy=kalca-Math.cos(egim)*30;
+    ctx.fillStyle=beyaz?"#0f172a28":"#0008";ctx.beginPath();ctx.ellipse(x+4,zemin+2,28,5.5,0,0,tamAci);ctx.fill();
+    function bacak(f,renkB,onde){
+      const a=Math.sin(f)*.72+.12,b=a-Math.max(.12,Math.cos(f-.55)*1.15+.35);
+      const dx=x+Math.sin(a)*24,dy=kalca+Math.cos(a)*24;
+      const ax=dx+Math.sin(b)*23,ay=Math.min(zemin-4,dy+Math.cos(b)*23);
+      uzuv(x,kalca,dx,dy,5.8,4.4,renkB);uzuv(dx,dy,ax,ay,4.2,2.9,renkB);
+      ctx.save();ctx.translate(ax,ay);ctx.rotate(ay>=zemin-4?0:b*.45);
+      cizgi({x:-2,y:0},{x:10,y:0},6,renkB);if(onde)ctx.fillRect(-3,2,14,1.8);
+      ctx.restore();
+    }
+    bacak(p+Math.PI,golge,false);uzuv(ox,oy,x,kalca,7.5,5.8,ana);
+    const hx=ox+Math.sin(egim)*11,hy=oy-Math.cos(egim)*11;
+    ctx.fillStyle=ana;ctx.beginPath();ctx.arc(hx,hy,8.2,0,tamAci);ctx.fill();
+    ctx.fillStyle=renk;ctx.beginPath();ctx.ellipse(hx+5,hy-4.5,10,2.6,.12,0,tamAci);ctx.fill();
+    bacak(p,ana,true);
+    const kol=tasiyor?(kurul?-.55:.25):-Math.sin(p)*.78;
+    const ex=ox+Math.sin(kol)*14,ey=oy+Math.cos(kol)*14;
+    const elx=ex+Math.sin(kol+.9)*13,ely=ey+Math.cos(kol+.9)*13;
+    uzuv(ox,oy+2,ex,ey,4,3.2,ana);uzuv(ex,ey,elx,ely,3,2.4,ana);
+    if(tasiyor)kova(elx+6,ely+4,kurul?-.65:-.15,.71,renk);
+    const isaret=Math.sign(Math.sin(p));
+    if(isaret!==sonAdim){
+      sonAdim=isaret;
+      for(let n=0;n<6;n++)izler.push({x:x+10,y:zemin-2,vx:-1.5-Math.random()*3.5,vy:-1.5-Math.random()*3.2,r:1.5+Math.random()*2.5,a:.75});
+    }
+    return {x:elx+6,y:ely+4};
+  }
+  function carp(cx,cy){
+    carpildi=true;kartiAc();ekran.classList.add("kova-carpma");document.dispatchEvent(new Event("kova-sesi"));
+    for(let i=0;i<(sakin?12:28);i++){
+      const a=Math.random()*tamAci,uz=Math.pow(Math.random(),.65)*Math.min(w*.44,340),r=4+Math.random()*16;
+      damlalar.push({x:cx+Math.cos(a)*uz,y:cy+Math.sin(a)*uz*1.15,r,vy:r>11?.35+Math.random()*.85:.04+Math.random()*.12,a:.92,iz:[]});
+    }
+    for(let i=0;i<(sakin?24:70);i++){
+      const a=Math.random()*tamAci,v=4+Math.random()*16;
+      sicramalar.push({x:cx+(Math.random()-.5)*30,y:cy+(Math.random()-.5)*30,vx:Math.cos(a)*v,vy:Math.sin(a)*v-3,a:.9,r:1.5+Math.random()*2.5});
+    }
+  }
+  function calistir(){
+    if(gosterildi||document.hidden)return;
+    gosterildi=true;
+    if(!ctx||new URLSearchParams(location.search).has("mutabakat")||new URLSearchParams(location.search).has("yoklama")){bitir();return;}
+    etkin=true;boyut();atla.hidden=false;
+    const renk=getComputedStyle(document.body).getPropertyValue("--vip-accent").trim()||"#f5b942";
+    const acikTema=document.documentElement.dataset.tema==="acik";
+    let el=null;
+    function kare(t){
+      raf=0;if(!etkin||document.hidden)return;
+      if(sonKare && t-sonKare<30){raf=requestAnimationFrame(kare);return;}
+      const dt=sonKare?Math.min(6,(t-sonKare)*.06):0;
+      sonKare=t;zaman+=dt;ctx.clearRect(0,0,w,h);
+      const cx=w*.5,cy=h*.47,zemin=h*.80,atis=w*.34;
+      const hiz=(atis+55)/78, kosuSon=78, birak=kosuSon+7, carpis=birak+22;
+      const x=-55+hiz*Math.min(zaman,kosuSon)+hiz*.85*Math.max(0,Math.min(14,zaman-kosuSon))+hiz*1.22*Math.max(0,zaman-kosuSon-14);
+
+      if(x<w+110){
+        const g=ctx.createLinearGradient(0,0,w,0);g.addColorStop(0,"transparent");g.addColorStop(.5,renk);g.addColorStop(1,"transparent");
+        ctx.globalAlpha=.24;ctx.fillStyle=g;ctx.fillRect(0,zemin+2,w,1.5);ctx.globalAlpha=1;
+        const avuc=kosucu(x,zemin,zaman*.24,zaman>=kosuSon&&zaman<kosuSon+14,zaman<birak,renk,acikTema);
+        if(zaman<birak)el=avuc;
+      }
+      if(zaman>=birak && zaman<carpis){
+        const p=(zaman-birak)/(carpis-birak),ilk=el||{x:atis+24,y:zemin-52};
+        kova(ilk.x+(cx-ilk.x)*p,ilk.y+(cy-ilk.y)*p-Math.sin(p*Math.PI)*50,p*3.64,1+p*2.3,renk);
+      }
+      if(zaman>=carpis){
+        if(!carpildi)carp(cx,cy);
+        const yas=zaman-carpis,alfa=Math.max(0,.75-yas*.032);
+        if(alfa){ctx.strokeStyle="rgba(186,230,253,"+alfa+")";ctx.lineWidth=3;ctx.beginPath();ctx.arc(cx,cy,10+Math.max(w,h)*.55*(1-Math.pow(.86,yas)),0,tamAci);ctx.stroke();}
+        for(const d of damlalar){
+          d.y+=d.vy*dt;d.x+=Math.sin(d.y*.05)*.12*dt;
+          d.a=Math.max(0,d.a-.014*dt);
+          if(d.vy>.3 && Math.random()<.35*dt)d.iz.push({x:d.x,y:d.y-d.r*.4,a:d.a*.55});
+          for(const iz of d.iz){iz.a-=.008*dt;if(iz.a>0){ctx.fillStyle="rgba(186,230,253,"+iz.a*.45+")";ctx.beginPath();ctx.arc(iz.x,iz.y,d.r*.32,0,tamAci);ctx.fill();}}
+          d.iz=d.iz.filter(i=>i.a>0);if(d.a>0){ctx.globalAlpha=d.a;ctx.drawImage(damga,d.x-d.r,d.y-d.r,d.r*2,d.r*2);ctx.globalAlpha=1;}
+        }
+        for(const s of sicramalar){
+          s.a-=.022*dt;if(s.a<=0)continue;s.x+=s.vx*dt;s.y+=s.vy*dt;s.vy+=.45*dt;
+          cizgi(s,{x:s.x-s.vx*.6,y:s.y-s.vy*.6},s.r,"rgba(224,242,254,"+s.a+")");
+        }
+      }
+      for(const i of izler){i.a-=.035*dt;if(i.a<=0)continue;i.x+=i.vx*dt;i.y+=i.vy*dt;i.vy+=.25*dt;ctx.save();ctx.globalAlpha=i.a;ctx.fillStyle=renk;ctx.beginPath();ctx.arc(i.x,i.y,i.r,0,tamAci);ctx.fill();ctx.restore();}
+      izler=izler.filter(i=>i.a>0);
+      if(zaman>carpis+65){bitir();return;}
+      raf=requestAnimationFrame(kare);
+    }
+    function devam(){sonKare=0;raf=requestAnimationFrame(kare);}
+    sahneyiSurdur=devam;devam();
+  }
+  atla.addEventListener("click",bitir);
+  window.addEventListener("resize",()=>{if(etkin)boyut();});
+  function giristeMi(){
+    const giris=document.getElementById("ekran-giris");
+    return giris && !giris.classList.contains("gizli") && !document.getElementById("pin-ekran").classList.contains("acik");
+  }
+  function acilisaDon(){
+    cancelAnimationFrame(raf);raf=0;
+    gosterildi=false;etkin=false;carpildi=false;sonKare=zaman=0;damlalar=[];sicramalar=[];izler=[];
+    ekran.hidden=false;ekran.classList.remove("cam-acik","kova-carpma");
+    document.documentElement.classList.add("acilista");calistir();
+  }
+  document.addEventListener("visibilitychange",()=>{
+    if(document.hidden){cancelAnimationFrame(raf);raf=0;}
+    else if(etkin)sahneyiSurdur();
+    else if(!gosterildi)calistir();
+    else if(giristeMi())acilisaDon();
+  });
+  document.addEventListener("kasa-aciliyor",()=>{if(etkin)bitir();});
+  window.addEventListener("pageshow",e=>{if(e.persisted&&giristeMi()&&!etkin)acilisaDon();});
+  calistir();
+})();
+</script>
 
 <!-- ============ PIN KİLİDİ (zorunlu, banka uygulaması tarzı) ============ -->
 <div id="pin-ekran" role="dialog" aria-label="PIN kasası"><div id="pin-arac-yeri"></div>
@@ -168,7 +334,6 @@
   </div>
   <div class="pin-alt-baslik" id="pin-alt-baslik">Devam etmek için PIN'ini gir</div>
   <div class="vip-kasa" aria-hidden="true"><div class="kasa-dis"><div id="kasa-halkalar"></div><div id="pin-noktalar" class="pin-noktalar"></div></div><i class="kasa-ok"></i></div>
-  <button hidden id="kasa-oynat" type="button">Halkaları döndür</button>
   <div class="pin-hata" id="pin-hata" role="alert"></div>
   <button class="pin-biyometrik gizli" id="btn-pin-biyometrik">🫆 Parmak izi / Yüz ile aç</button>
   <div class="pin-tus-takimi">
@@ -226,9 +391,6 @@
   <div class="saha-temalar" role="group" aria-label="Renk teması"><button type="button" data-renk="gold" title="Altın" aria-label="Altın tema" aria-pressed="false"><i></i></button><button type="button" data-renk="white" title="Beyaz" aria-label="Beyaz tema" aria-pressed="false"><i></i></button><button type="button" data-renk="emerald" title="Zümrüt" aria-label="Zümrüt tema" aria-pressed="false"><i></i></button><button type="button" data-renk="sapphire" title="Safir" aria-label="Safir tema" aria-pressed="false"><i></i></button><button type="button" data-renk="crimson" title="Yakut" aria-label="Yakut tema" aria-pressed="false"><i></i></button></div>
 </div></div>
   <div class="vip-giris-alani">
-    <canvas hidden id="splashCanvas" aria-hidden="true"></canvas>
-    <button id="giris-atla" type="button" hidden>Animasyonu geç</button>
-    <button hidden id="giris-oynat" type="button">Giriş animasyonunu oynat</button>
     <article class="giris-kutu" aria-labelledby="pd-giris-baslik">
       <header class="vip-kimlik"><span class="vip-kimlik-isaret" aria-hidden="true">▤</span><span>PUANTAJ DEFTERİM</span><small class="giris-surum-kimlik"></small></header>
       <h1 id="pd-giris-baslik">Hoş geldiniz</h1>
@@ -285,6 +447,7 @@
     <p id="pdf-gonderim-durum" role="status"></p>
     <button id="pdf-tekrar-paylas" type="button" class="btn btn-sari">PDF paylaş</button>
     <button id="pdf-indir" type="button" class="btn btn-cizgili">PDF’yi indir</button>
+    <a hidden id="pdf-whatsapp-ac" class="btn btn-cizgili" href="whatsapp://send">WhatsApp’ı aç</a>
     <button id="pdf-gonderim-kapat" type="button" class="btn btn-cizgili">Kapat</button>
   </dialog>
   <dialog id="rapor-kontrol" aria-labelledby="rapor-kontrol-baslik">
@@ -732,10 +895,10 @@
 <div class="kart pd55-panel" id="pd55-panel">
  <header class="pd55-head">
   <div class="pd55-sigil" aria-hidden="true">✦</div>
-  <div><div class="pd55-overline">PUANTAJ DEFTERİM · <span class="surum-otomatik">0.1.6.12</span></div><h2>Veri Kalkanı</h2><p>Güncellemeden önce kontrol et, yedeğini doğrula, riskleri gör.</p></div>
+  <div><div class="pd55-overline">PUANTAJ DEFTERİM · <span class="surum-otomatik">0.1.6.13</span></div><h2>Veri Kalkanı</h2><p>Güncellemeden önce kontrol et, yedeğini doğrula, riskleri gör.</p></div>
  </header>
  <div class="pd55-stats" id="pd55-stats" aria-live="polite">
-  <div><small>Uygulama</small><strong id="pd55-version">0.1.6.12</strong></div>
+  <div><small>Uygulama</small><strong id="pd55-version">0.1.6.13</strong></div>
   <div><small>Bağlantı</small><strong id="pd55-online">Kontrol edilmeli</strong></div>
   <div><small>JSON yedek</small><strong id="pd55-backup-age">Bilinmiyor</strong></div>
  </div>
@@ -769,7 +932,7 @@
 </div>
 
 <div class="kart pd54-denetim" id="pd54-denetim">
-  <div class="pd54-eyebrow">KALİTE MERKEZİ · <span class="surum-otomatik">0.1.6.12</span></div>
+  <div class="pd54-eyebrow">KALİTE MERKEZİ · <span class="surum-otomatik">0.1.6.13</span></div>
   <h2>Uygulama Sağlık Kontrolü</h2>
   <p>Arayüz, sürüm, bağlantı, PIN altyapısı, PDF kaynakları, yedekleme ve çevrimdışı hazırlığı için <strong>salt-okunur</strong> kontroller. Her kontrolün sonucu ayrı gösterilir; Firebase kayıtları yazılmaz veya silinmez.</p>
   <div class="pd54-aksiyonlar"><button type="button" class="btn btn-sari" id="pd54-denetle">Sistem kontrolünü başlat</button><button type="button" class="btn btn-cizgili" id="pd54-rapor" disabled>Raporu indir</button></div>

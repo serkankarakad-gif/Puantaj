@@ -1734,7 +1734,8 @@ function yagmurKur(){
   const el=$("#weatherRainCanvas"),c=el.getContext("2d"),parlama=$("#lightningFlash");
   let w=0,h=0,raf=0,once=0,hedef=0,yogunluk=0,simsek=false,sonraki=0,parladi=-2000;
   let damlalar=[],zemin=[],cam=[];
-  const azalt=()=>hareketTercihi.matches||document.documentElement.dataset.hafif==="1";
+  const kasaEkrani=$("#pin-ekran");
+  const azalt=()=>kasaEkrani.classList.contains("acik")||hareketTercihi.matches||document.documentElement.dataset.hafif==="1";
   function boyut(){
     w=innerWidth;h=innerHeight;
     const oran=Math.min(devicePixelRatio||1,1.75);el.width=Math.round(w*oran);el.height=Math.round(h*oran);
@@ -1802,6 +1803,7 @@ function yagmurKur(){
   document.addEventListener("visibilitychange",baslat);
   hareketTercihi.addEventListener("change",baslat);
   new MutationObserver(baslat).observe(document.documentElement,{attributes:true,attributeFilter:["data-hafif"]});
+  new MutationObserver(baslat).observe(kasaEkrani,{attributes:true,attributeFilter:["class"]});
   return {ayarla};
 }
 function camDamlaCiz(c,x,y,r,alfa){
@@ -1814,151 +1816,6 @@ function camDamlaCiz(c,x,y,r,alfa){
 }
 
 /* Kova girişinin su izi, canlı yağmurdan bağımsız ve sonlu bir animasyondur. */
-let girisHareketiIstendi=false;
-function girisSahnesiKur(){
-  const ekran=$("#ekran-giris"), kart=ekran.querySelector(".giris-kutu");
-  const canvas=$("#splashCanvas"), ctx=canvas.getContext("2d");
-  const atla=$("#giris-atla"), oynat=$("#giris-oynat");
-  const tamAci=2*Math.PI;
-  let raf=0, gosterildi=false, etkin=false, sonKare=0, zaman=0, carpildi=false;
-  let w=0,h=0,damlalar=[],sicramalar=[],izler=[],sonAdim=0;
-  function kartiAc(){
-    ekran.classList.remove("intro-bekle");kart.inert=false;atla.hidden=true;
-    oynat.hidden=false;
-    document.dispatchEvent(new Event("giris-karti-acildi"));
-  }
-  function bitir(){
-    etkin=false;cancelAnimationFrame(raf);raf=0;canvas.hidden=true;
-    ekran.classList.remove("kova-carpma");kartiAc();
-  }
-  function boyut(){
-    w=window.innerWidth;h=window.innerHeight;
-    const oran=Math.min(window.devicePixelRatio||1,2);
-    canvas.width=Math.round(w*oran);canvas.height=Math.round(h*oran);
-    ctx.setTransform(oran,0,0,oran,0,0);
-  }
-  function cizgi(a,b,kalin,renk){
-    ctx.strokeStyle=renk;ctx.lineWidth=kalin;ctx.lineCap="round";
-    ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
-  }
-  function uzuv(x,y,x2,y2,r,r2,renk){
-    const p=Math.atan2(y2-y,x2-x)+Math.PI/2,dx=Math.cos(p),dy=Math.sin(p);
-    ctx.fillStyle=renk;ctx.beginPath();ctx.moveTo(x+dx*r,y+dy*r);
-    ctx.lineTo(x2+dx*r2,y2+dy*r2);ctx.arc(x2,y2,r2,p,p+Math.PI);
-    ctx.lineTo(x-dx*r,y-dy*r);ctx.arc(x,y,r,p+Math.PI,p);ctx.closePath();ctx.fill();
-  }
-  function kova(x,y,aci,olcek,renk){
-    ctx.save();ctx.translate(x,y);ctx.scale(olcek,olcek);ctx.rotate(aci);
-    ctx.fillStyle="#cbd5e1";ctx.strokeStyle=renk;ctx.lineWidth=1.8;
-    ctx.beginPath();ctx.moveTo(-12,-13);ctx.lineTo(12,-13);ctx.lineTo(9,13);ctx.lineTo(-9,13);
-    ctx.closePath();ctx.fill();ctx.stroke();ctx.fillStyle="#7dd3fc";
-    ctx.beginPath();ctx.ellipse(0,-14,14,6.5,0,0,tamAci);ctx.fill();ctx.restore();
-  }
-  function kosucu(x,zemin,p,kurul,tasiyor,renk,beyaz){
-    const ana=beyaz?"#1e293b":"#e2e8f0",golge=beyaz?"#475569":"#94a3b8";
-    const kalca=zemin-46-Math.abs(Math.cos(p))*7,egim=kurul?-.14:.24;
-    const ox=x+Math.sin(egim)*30,oy=kalca-Math.cos(egim)*30;
-    ctx.fillStyle=beyaz?"#0f172a28":"#0008";ctx.beginPath();ctx.ellipse(x+4,zemin+2,28,5.5,0,0,tamAci);ctx.fill();
-    function bacak(f,renkB,onde){
-      const a=Math.sin(f)*.72+.12,b=a-Math.max(.12,Math.cos(f-.55)*1.15+.35);
-      const dx=x+Math.sin(a)*24,dy=kalca+Math.cos(a)*24;
-      const ax=dx+Math.sin(b)*23,ay=Math.min(zemin-4,dy+Math.cos(b)*23);
-      uzuv(x,kalca,dx,dy,5.8,4.4,renkB);uzuv(dx,dy,ax,ay,4.2,2.9,renkB);
-      ctx.save();ctx.translate(ax,ay);ctx.rotate(ay>=zemin-4?0:b*.45);
-      cizgi({x:-2,y:0},{x:10,y:0},6,renkB);if(onde)ctx.fillRect(-3,2,14,1.8);
-      ctx.restore();
-    }
-    bacak(p+Math.PI,golge,false);uzuv(ox,oy,x,kalca,7.5,5.8,ana);
-    const hx=ox+Math.sin(egim)*11,hy=oy-Math.cos(egim)*11;
-    ctx.fillStyle=ana;ctx.beginPath();ctx.arc(hx,hy,8.2,0,tamAci);ctx.fill();
-    ctx.fillStyle=renk;ctx.beginPath();ctx.ellipse(hx+5,hy-4.5,10,2.6,.12,0,tamAci);ctx.fill();
-    bacak(p,ana,true);
-    const kol=tasiyor?(kurul?-.55:.25):-Math.sin(p)*.78;
-    const ex=ox+Math.sin(kol)*14,ey=oy+Math.cos(kol)*14;
-    const elx=ex+Math.sin(kol+.9)*13,ely=ey+Math.cos(kol+.9)*13;
-    uzuv(ox,oy+2,ex,ey,4,3.2,ana);uzuv(ex,ey,elx,ely,3,2.4,ana);
-    if(tasiyor)kova(elx+6,ely+4,kurul?-.65:-.15,.71,renk);
-    const isaret=Math.sign(Math.sin(p));
-    if(isaret!==sonAdim){
-      sonAdim=isaret;
-      for(let n=0;n<6;n++)izler.push({x:x+10,y:zemin-2,vx:-1.5-Math.random()*3.5,vy:-1.5-Math.random()*3.2,r:1.5+Math.random()*2.5,a:.75});
-    }
-    return {x:elx+6,y:ely+4};
-  }
-  function carp(cx,cy){
-    carpildi=true;kartiAc();ekran.classList.add("kova-carpma");sahaSesi("su");
-    for(let i=0;i<46;i++){
-      const a=Math.random()*tamAci,uz=Math.pow(Math.random(),.65)*Math.min(w*.44,340),r=4+Math.random()*16;
-      damlalar.push({x:cx+Math.cos(a)*uz,y:cy+Math.sin(a)*uz*1.15,r,vy:r>11?.35+Math.random()*.85:.04+Math.random()*.12,a:.92,iz:[]});
-    }
-    for(let i=0;i<110;i++){
-      const a=Math.random()*tamAci,v=4+Math.random()*16;
-      sicramalar.push({x:cx+(Math.random()-.5)*30,y:cy+(Math.random()-.5)*30,vx:Math.cos(a)*v,vy:Math.sin(a)*v-3,a:.9,r:1.5+Math.random()*2.5});
-    }
-  }
-  function calistir(elle=false){
-    if(!elle && gosterildi || document.hidden)return;
-    gosterildi=true;$("#acilis").style.display="none";
-    if(!ctx || (hareketTercihi.matches&&!elle)){bitir();return;}
-    cancelAnimationFrame(raf);etkin=true;zaman=0;sonKare=0;carpildi=false;
-    damlalar=[];sicramalar=[];izler=[];sonAdim=0;
-    canvas.hidden=false;boyut();ekran.classList.remove("kova-carpma");
-    ekran.classList.add("intro-bekle");kart.inert=true;atla.hidden=false;oynat.hidden=true;
-    let el=null;
-    function kare(t){
-      raf=0;if(!etkin||document.hidden)return;
-      const dt=sonKare?Math.min(2,(t-sonKare)*.06):0;
-      sonKare=t;zaman+=dt;ctx.clearRect(0,0,w,h);
-      const cx=w*.5,cy=h*.47,zemin=h*.80,atis=w*.34;
-      const hiz=(atis+55)/78, kosuSon=78, birak=kosuSon+7, carpis=birak+22;
-      const x=-55+hiz*Math.min(zaman,kosuSon)+hiz*.85*Math.max(0,Math.min(14,zaman-kosuSon))+hiz*1.22*Math.max(0,zaman-kosuSon-14);
-      const renk=getComputedStyle(document.body).getPropertyValue("--vip-accent").trim()||"#f5b942";
-      if(x<w+110){
-        const g=ctx.createLinearGradient(0,0,w,0);g.addColorStop(0,"transparent");g.addColorStop(.5,renk);g.addColorStop(1,"transparent");
-        ctx.globalAlpha=.24;ctx.fillStyle=g;ctx.fillRect(0,zemin+2,w,1.5);ctx.globalAlpha=1;
-        const avuc=kosucu(x,zemin,zaman*.24,zaman>=kosuSon&&zaman<kosuSon+14,zaman<birak,renk,document.documentElement.dataset.tema==="acik");
-        if(zaman<birak)el=avuc;
-      }
-      if(zaman>=birak && zaman<carpis){
-        const p=(zaman-birak)/(carpis-birak),ilk=el||{x:atis+24,y:zemin-52};
-        kova(ilk.x+(cx-ilk.x)*p,ilk.y+(cy-ilk.y)*p-Math.sin(p*Math.PI)*50,p*3.64,1+p*2.3,renk);
-      }
-      if(zaman>=carpis){
-        if(!carpildi)carp(cx,cy);
-        const yas=zaman-carpis,alfa=Math.max(0,.75-yas*.032);
-        if(alfa){ctx.strokeStyle="rgba(186,230,253,"+alfa+")";ctx.lineWidth=3;ctx.beginPath();ctx.arc(cx,cy,10+Math.max(w,h)*.55*(1-Math.pow(.86,yas)),0,tamAci);ctx.stroke();}
-        for(const d of damlalar){
-          d.y+=d.vy*dt;d.x+=Math.sin(d.y*.05)*.12*dt;
-          d.a=Math.max(0,d.a-.0022*dt);
-          if(d.vy>.3 && Math.random()<.35*dt)d.iz.push({x:d.x,y:d.y-d.r*.4,a:d.a*.55});
-          for(const iz of d.iz){iz.a-=.008*dt;if(iz.a>0){ctx.fillStyle="rgba(186,230,253,"+iz.a*.45+")";ctx.beginPath();ctx.arc(iz.x,iz.y,d.r*.32,0,tamAci);ctx.fill();}}
-          d.iz=d.iz.filter(i=>i.a>0);if(d.a>0)camDamlaCiz(ctx,d.x,d.y,d.r,d.a);
-        }
-        for(const s of sicramalar){
-          s.a-=.022*dt;if(s.a<=0)continue;s.x+=s.vx*dt;s.y+=s.vy*dt;s.vy+=.45*dt;
-          cizgi(s,{x:s.x-s.vx*.6,y:s.y-s.vy*.6},s.r,"rgba(224,242,254,"+s.a+")");
-        }
-      }
-      for(const i of izler){i.a-=.035*dt;if(i.a<=0)continue;i.x+=i.vx*dt;i.y+=i.vy*dt;i.vy+=.25*dt;ctx.save();ctx.globalAlpha=i.a;ctx.fillStyle=renk;ctx.beginPath();ctx.arc(i.x,i.y,i.r,0,tamAci);ctx.fill();ctx.restore();}
-      izler=izler.filter(i=>i.a>0);
-      if(zaman>carpis+420){bitir();return;}
-      raf=requestAnimationFrame(kare);
-    }
-    function devam(){sonKare=0;raf=requestAnimationFrame(kare);}
-    sahneyiSurdur=devam;devam();
-  }
-  let sahneyiSurdur=null;
-  atla.addEventListener("click",bitir);
-  oynat.addEventListener("click",()=>{girisHareketiIstendi=true;calistir(true);});
-  window.addEventListener("resize",()=>{if(etkin)boyut();});
-  document.addEventListener("visibilitychange",()=>{
-    if(document.hidden){cancelAnimationFrame(raf);raf=0;}
-    else if(etkin)sahneyiSurdur();
-    else if(!ekran.classList.contains("gizli")&&!gosterildi)calistir();
-  });
-  hareketTercihi.addEventListener("change",()=>{if(hareketTercihi.matches&&etkin)bitir();});
-  return {calistir,kapat(){if(etkin)bitir();gosterildi=false;}};
-}
 let sahaSesBaglami;
 function sahaSesi(tur){
   if(!navigator.userActivation?.hasBeenActive)return;
@@ -1989,83 +1846,102 @@ function sahaCubugunuKur(){
     document.head.append(yazi);
   }
   const giris=$("#ekran-giris"),pin=$("#pin-ekran"),app=$("#ekran-uygulama"),cubuk=$("#saha-arac-cubugu");
-  const intro=girisSahnesiKur();
+
   function esitle(){
     const login=!giris.classList.contains("gizli"),kilit=pin.classList.contains("acik");
     const hedef=kilit?$("#pin-arac-yeri"):login?$("#giris-arac-yeri"):!app.classList.contains("gizli")?$("#uygulama-arac-yeri"):null;
     if(hedef&&cubuk.parentElement!==hedef)hedef.append(cubuk);
-    if(login&&!kilit)intro.calistir();else intro.kapat();
+
   }
   const gozle=new MutationObserver(esitle);
   for(const e of [giris,pin,app])gozle.observe(e,{attributes:true,attributeFilter:["class"]});
   esitle();
 }
 function kasaKadraniKur(){
-  const kasa=$(".vip-kasa"),kap=$("#kasa-halkalar"),noktalar=$("#pin-noktalar"),ekran=$("#pin-ekran");
-  let halkalar=[],son="",raf=0,zaman=0;
-  function kur(adet){
-    halkalar=[];kap.replaceChildren();noktalar.replaceChildren();son="";
-    const kenar=4,adim=34/adet;
-    kasa.dataset.adet=String(adet);
-    for(let i=0;i<adet;i++){
-      const halka=document.createElement("div");halka.className="kasa-halka";halka.style.inset=(kenar+adim*i)+"%";
-      for(let r=0;r<10;r++){
-        const span=document.createElement("span");span.textContent=r;halka.append(span);
-      }
-      kap.append(halka);noktalar.append(document.createElement("span"));
-      halkalar.push({el:halka,aci:[0,45,-60,120,-90,150][i],sabit:null,hiz:[27,-36,45,-55.2,62,-69][i]});
+  const kasa=$(".vip-kasa"), kap=$("#kasa-halkalar"), noktalar=$("#pin-noktalar"), ekran=$("#pin-ekran");
+  const hizlar=[27,-36,45,-55.2,62,-69], baslangic=[0,45,-60,120,-90,150];
+  let halkalar=[], oncekiKod="", gorunur=false;
+  function aciyiOku(h){
+    if(!h.hareket)return h.aci;
+    const matris=getComputedStyle(h.el).transform;
+    if(matris!=="none"){
+      const m=new DOMMatrixReadOnly(matris);
+      h.aci=Math.atan2(m.b,m.a)*180/Math.PI;
     }
-    boyut();
+    h.el.style.transform="rotate("+h.aci+"deg)";
+    h.hareket.cancel();h.hareket=null;
+    return h.aci;
+  }
+  function dondur(h, kilitle){
+    const aci=aciyiOku(h);
+    if(!gorunur)return;
+    const hiz=h.hiz*(hareketTercihi.matches?.65:1);
+    const hedef=h.rakam===null?aci+Math.sign(hiz)*360:-36*h.rakam;
+    if(h.rakam!==null&&!kilitle){
+      h.aci=hedef;h.el.style.transform="rotate("+hedef+"deg)";return;
+    }
+    const fark=((hedef-aci+540)%360)-180;
+    const son=h.rakam===null?hedef:aci+fark;
+    const anim=h.el.animate([{transform:"rotate("+aci+"deg)"},{transform:"rotate("+son+"deg)"}],
+      h.rakam===null?{duration:360000/Math.abs(hiz),iterations:Infinity,easing:"linear"}:{duration:340,easing:"cubic-bezier(.2,.75,.25,1)",fill:"forwards"});
+    h.hareket=anim;
+    if(h.rakam!==null)anim.onfinish=()=>{
+      if(h.hareket!==anim)return;
+      h.el.style.transform="rotate("+hedef+"deg)";h.aci=hedef;anim.cancel();h.hareket=null;
+    };
   }
   function boyut(){
-    const ara=kasa.clientWidth*.34/(halkalar.length||4);
-    for(const h of halkalar){
-      const r=Math.max(1,(h.el.clientWidth-ara)/2);
-      Array.from(h.el.children).forEach((e,i)=>{e.style.transform="rotate("+i*36+"deg) translateY(-"+r+"px)";});
+    const genislik=kap.clientWidth;
+    if(!genislik || !halkalar.length)return;
+    const bant=genislik*.34/halkalar.length;
+    halkalar.forEach(h=>h.el.style.setProperty("--kasa-yaricap",(h.el.clientWidth-bant)/2+"px"));
+  }
+  function kur(adet){
+    halkalar.forEach(h=>h.hareket?.cancel());kap.replaceChildren();noktalar.replaceChildren();oncekiKod="";
+    kasa.dataset.adet=String(adet);halkalar=[];
+    for(let i=0;i<adet;i++){
+      const el=document.createElement("div");el.className="kasa-halka";el.style.inset=(4+34*i/adet)+"%";
+      const rakamlar=Array.from({length:10},(_,n)=>{
+        const r=document.createElement("span");r.textContent=n;
+        r.style.transform="rotate("+36*n+"deg) translateY(calc(-1 * var(--kasa-yaricap)))";return r;
+      });
+      el.append(...rakamlar);kap.append(el);
+      const nokta=document.createElement("span");noktalar.append(nokta);
+      halkalar.push({el,rakamlar,nokta,rakam:null,aci:baslangic[i],hiz:hizlar[i],hareket:null});
     }
+    boyut();halkalar.forEach(h=>dondur(h,false));
   }
-  function kapali(){return document.hidden||!ekran.classList.contains("acik");}
-  function ciz(t){
-    raf=0;if(kapali())return;
-    const dt=zaman?Math.min(.06,(t-zaman)/1000):0;zaman=t;
-    const sakin=hareketTercihi.matches&&!girisHareketiIstendi;
-    $("#kasa-oynat").hidden=!sakin;
-    for(const h of halkalar){
-      if(h.sabit!==null)h.aci=sakin?h.sabit:h.aci+(h.sabit-h.aci)*(1-Math.exp(-dt*11));
-      else if(!sakin)h.aci=(h.aci+h.hiz*dt)%360;
-      h.el.style.transform="rotate("+h.aci.toFixed(2)+"deg)";
-    }
-    if(!sakin)raf=requestAnimationFrame(ciz);
+  function etkinligiAyarla(){
+    const acik=!document.hidden&&ekran.classList.contains("acik");
+    if(acik===gorunur)return;
+    gorunur=acik;if(acik)boyut();
+    halkalar.forEach(h=>dondur(h,false));
   }
-  function baslat(){
-    if(kapali()){cancelAnimationFrame(raf);raf=0;zaman=0;return;}
-    if(!raf){boyut();zaman=0;raf=requestAnimationFrame(ciz);}
+  for(let i=0;i<12;i++){
+    const dis=document.createElement("i");dis.className="kasa-disli";dis.style.setProperty("--yon",i*30+"deg");kasa.append(dis);
   }
-  for(let n=0;n<12;n++){
-    const dis=document.createElement("i");dis.className="kasa-disli";dis.style.setProperty("--yon",(n*30)+"deg");
-    kasa.append(dis);
-  }
-  $("#kasa-oynat").addEventListener("click",()=>{girisHareketiIstendi=true;baslat();});
   if(window.ResizeObserver)new ResizeObserver(boyut).observe(kasa);
   window.addEventListener("resize",boyut);
-  new MutationObserver(baslat).observe(ekran,{attributes:true,attributeFilter:["class"]});
-  new MutationObserver(baslat).observe(document.documentElement,{attributes:true,attributeFilter:["data-hafif"]});
-  document.addEventListener("visibilitychange",baslat);hareketTercihi.addEventListener("change",baslat);
+  new MutationObserver(etkinligiAyarla).observe(ekran,{attributes:true,attributeFilter:["class"]});
+  document.addEventListener("visibilitychange",etkinligiAyarla);
   return function guncelle(kod,adet){
+    etkinligiAyarla();
     if(halkalar.length!==adet)kur(adet);
-    for(let i=0;i<adet;i++){
-      const h=halkalar[i],r=kod[i],dolu=r!==undefined;
-      if(dolu&&r!==son[i]){
-        const fark=(((-Number(r)*36-h.aci)%360)+360)%360;
-        h.sabit=h.aci+(h.hiz>0?fark+360:(fark===0?0:fark-360)-360);
-      }else if(!dolu)h.sabit=null;
+    halkalar.forEach((h,i)=>{
+      const r=kod[i];
+      if(oncekiKod[i]!==r){
+        if(h.rakam!==null)h.rakamlar[h.rakam].classList.remove("secili");
+        h.rakam=r===undefined?null:Number(r);
+        if(h.rakam!==null)h.rakamlar[h.rakam].classList.add("secili");
+        h.nokta.classList.toggle("dolu",h.rakam!==null);
+        dondur(h,true);
+      }
       h.el.classList.toggle("sirada",i===kod.length);
-      Array.from(h.el.children).forEach((e,n)=>e.classList.toggle("secili",dolu&&n===Number(r)));
-      noktalar.children[i].classList.toggle("dolu",dolu);
-    }
-    son=kod;baslat();
+    });
+    oncekiKod=kod;
   };
 }
+
 
 /* Güne ilk giriş: tam ekran hava durumunu göster (günde 1 kez), X ile kapanır */
 function havaHatirlatTamEkran(d){
@@ -2206,6 +2082,7 @@ function masrafFiltreCiz(){
    Fiş fotoğrafları da isteğe bağlı olarak eklenebiliyor.
    ═══════════════════════════════════════════════════════════════════ */
 async function masrafPdfPaylas(fotolarDahil){
+  const raporUid=kullanici?.uid;
   try{
     if(!masraflar.length){ toast("Bu ayda masraf kaydı yok"); return; }
     toast("Rapor hazırlanıyor...");
@@ -2318,6 +2195,7 @@ async function masrafPdfPaylas(fotolarDahil){
     }
 
     const dosyaAdi = "Masraf-"+AYLAR[aktifAy]+"-"+aktifYil+".pdf";
+    if(!raporUid || kullanici?.uid!==raporUid || $("#ekran-uygulama").classList.contains("gizli"))return;
     await pdfDosyaPaylas(belgeBlob(doc), dosyaAdi,
       "Masraf Raporu — "+AYLAR[aktifAy]+" "+aktifYil);
   }catch(e){
@@ -3807,15 +3685,18 @@ async function hesapBasariGoster(t){
   b.disabled = true; b.textContent = "Dekont hazırlanıyor…";
   try{
     const blob = await hesapDekontBlob(t);
+    if(!blob)throw Error("PDF oluşturulamadı");
     if(hesapSonDekont && hesapSonDekont.t === t){ hesapSonDekont.blob = blob; b.textContent = "Dekontu paylaş (PDF)"; b.disabled = false; }
   }catch(e){
-    b.textContent = "Dekont hazırlanamadı — yazı olarak gönder";
+    if(hesapSonDekont?.t===t){b.disabled=false;b.textContent="Dekontu yeniden hazırla";}
     try{ hataKaydet("hesapDekont", e); }catch(_){}
   }
 }
 async function hesapDekontPaylas(t){
+  const raporUid=kullanici?.uid;
   try{
     const blob = await hesapDekontBlob(t);
+    if(!raporUid || kullanici?.uid!==raporUid || $("#ekran-uygulama").classList.contains("gizli"))return;
     await pdfDosyaPaylas(blob, "Dekont-" + String(t.id||"").toUpperCase().slice(0, 10) + ".pdf", "Dekont");
   }catch(e){ toast("Dekont hazırlanamadı — Hareketler'den tekrar dene"); try{ hataKaydet("hesapDekont", e); }catch(_){} }
 }
@@ -8353,6 +8234,7 @@ async function ayaGecVeBekle(yil, ay){
 }
 
 async function ayDetayPaylas(tur){
+  const raporUid=kullanici?.uid;
   if(!aktifAyDetay){ toast("Önce bir ay seç"); return; }
   const [yy, aa] = aktifAyDetay.split("-").map(Number);
   const eskiYil = aktifYil, eskiAy = aktifAy, eskiGirdiler = girdiler;
@@ -8387,6 +8269,7 @@ async function ayDetayPaylas(tur){
     if(ayDegisti){ aktifYil = yy; aktifAy = aa-1; girdiler = gecici; }
     raporKaynagi = kaynak;
     const aySonu = new Date(aktifYil, aktifAy+1, 0).getDate();
+    if(!raporUid || kullanici?.uid!==raporUid || $("#ekran-uygulama").classList.contains("gizli"))return;
     if(tur === "pdf") await pdfPaylas(1, aySonu);
     else              await raporPaylas(1, aySonu);
   }catch(e){
@@ -9819,6 +9702,7 @@ async function pdfResimBlobOlustur(gBas, gSon){
 }
 
 async function pdfPaylas(gBas, gSon){
+  const raporUid=kullanici?.uid;
   await Promise.all([kutuphaneYukle("jspdf"), pdfFontlariYukle()]);
   /* 0.1.5.7: ödeme önbelleği boşsa (dinleyici düştüyse/henüz gelmediyse) PDF avanssız çıkmasın.
      Maaşlar ekranından gelindiyse (raporKaynagi dolu) liste zaten hazır — dokunulmaz. */
@@ -9835,10 +9719,10 @@ async function pdfPaylas(gBas, gSon){
   const dosyaAdi = "Puantaj-"+AYLAR[aktifAy]+"-"+aktifYil+".pdf";
   if(!blob){
     /* jsPDF yüklenemedi (örn. internet yok) — eski yazdırma ekranına düş */
-    toast("PDF motoru yüklenemedi, yazdırma ekranı açılıyor 🖨️");
-    pdfYazdir(gBas, gSon);
+    toast("PDF dosyası hazırlanamadı. Raporu yeniden açıp tekrar dene.");
     return;
   }
+  if(!raporUid || kullanici?.uid!==raporUid || $("#ekran-uygulama").classList.contains("gizli"))return;
   await pdfDosyaPaylas(blob, dosyaAdi, "Puantaj Çizelgesi — "+AYLAR[aktifAy]+" "+aktifYil);
 }
 
@@ -9848,6 +9732,7 @@ function iosMu(){
 }
 
 async function pdfDosyaPaylas(blob, dosyaAdi){
+  if(!blob?.size){toast("PDF hazırlanamadı. Raporu yeniden açıp tekrar dene.");return;}
   const dosya = new File([blob], dosyaAdi, {type:"application/pdf"});
   const veri = {files:[dosya]};
   const pencere = $("#pdf-gonderim");
@@ -9860,11 +9745,13 @@ async function pdfDosyaPaylas(blob, dosyaAdi){
 
   const uid = kullanici?.uid;
   const defterAcik = ()=>kullanici?.uid === uid && !$("#ekran-uygulama").classList.contains("gizli");
+  const whatsappAc=$("#pdf-whatsapp-ac");
   const elleGonder = "PDF’yi indir. WhatsApp’ta sohbeti açıp ataç veya + menüsünden Belge’yi seç.";
   function secenekleriGoster(mesaj){
     if(!defterAcik()) return;
     $("#pdf-dosya-adi").textContent = dosyaAdi;
     durum.textContent = mesaj;
+    whatsappAc.hidden=true;
     tekrar.hidden = !destek;
     tekrar.disabled = false;
     tekrar.onclick = paylas;
@@ -9877,6 +9764,7 @@ async function pdfDosyaPaylas(blob, dosyaAdi){
       link.click();
       link.remove();
       setTimeout(()=>URL.revokeObjectURL(url), 60000);
+      whatsappAc.hidden=!/Android|iPhone|iPad/i.test(navigator.userAgent);
       durum.textContent = "WhatsApp’ta sohbeti aç ve Belge menüsünden " + dosyaAdi + " dosyasını seç.";
     };
     $("#pdf-gonderim-kapat").onclick = ()=>pencere.close();
@@ -9896,8 +9784,33 @@ async function pdfDosyaPaylas(blob, dosyaAdi){
       await navigator.share(veri);
       if(pencere.open) pencere.close();
     }catch(e){
-      if(e.name !== "AbortError") secenekleriGoster("Paylaşım menüsünü açmak için PDF paylaş’a dokun. Açılmazsa dosyayı indirip WhatsApp’a belge olarak ekleyebilirsin.");
+      if(e.name==="AbortError")secenekleriGoster("Paylaşım tamamlanmadı. PDF hazır. Yeniden paylaşabilir veya indirebilirsin.");
+      else secenekleriGoster("Paylaşım menüsünü açmak için PDF paylaş’a dokun. Açılmazsa dosyayı indirip WhatsApp’a belge olarak ekleyebilirsin.");
     }finally{ tekrar.disabled = false; }
+  }
+  // Cordova Social Sharing belgeyi Android uygulamasına dosya eki olarak verir.
+  const eklenti=window.plugins?.socialsharing;
+  if(window.cordova?.platformId==="android" && typeof eklenti?.shareVia==="function" && defterAcik()){
+    try{
+      const ek=await new Promise((tamam,hata)=>{
+        const oku=new FileReader();oku.onload=()=>tamam(oku.result);oku.onerror=()=>hata(oku.error);oku.readAsDataURL(dosya);
+      });
+      if(!defterAcik())return;
+      let paket="com.whatsapp";
+      if(typeof eklenti.canShareVia==="function"){
+        const varMi=id=>new Promise(coz=>eklenti.canShareVia(id,null,dosya.name,ek,null,()=>coz(true),()=>coz(false)));
+        if(!await varMi(paket)){
+          paket="com.whatsapp.w4b";
+          if(!await varMi(paket))throw Error("WhatsApp bulunamadı");
+        }
+      }
+      if(!defterAcik())return;
+      await new Promise((tamam,hata)=>eklenti.shareVia(paket,null,dosya.name,ek,null,tamam,hata));
+      return;
+    }catch{
+      secenekleriGoster("WhatsApp belge paylaşımı tamamlanmadı. Telefonun paylaşım menüsünü kullanabilir veya PDF’yi indirebilirsin.");
+      return;
+    }
   }
   if(!destek) secenekleriGoster(elleGonder);
   else if(navigator.userActivation?.isActive === false)
@@ -10232,6 +10145,7 @@ function isPdfBlobOlustur(is, aySecim){
 }
 
 async function isPdfPaylas(is, aySecim){
+  const raporUid=kullanici?.uid;
   /* Korumasızdı: kütüphane veya font yüklenemezse (internet yok) fonksiyon
      yakalanmayan bir hatayla ölüyor, kullanıcı düğmeye basıyor ama hiçbir
      şey olmuyor ve sebebini göremiyordu (0.1.0.5). */
@@ -10242,6 +10156,7 @@ async function isPdfPaylas(is, aySecim){
     if(!blob){ toast("PDF motoru yüklenemedi, internetini kontrol et"); return; }
     const ayEki = aySecim ? "-"+AYLAR[aySecim.ay]+"-"+aySecim.yil : "";
     const dosyaAdi = "Is-Raporu-"+String(is.patronAdi).replace(/[^a-zA-Z0-9ğüşıöçĞÜŞİÖÇ]+/g,"-")+ayEki+".pdf";
+    if(!raporUid || kullanici?.uid!==raporUid || $("#ekran-uygulama").classList.contains("gizli"))return;
     await pdfDosyaPaylas(blob, dosyaAdi, "İş Raporu — "+is.patronAdi+(aySecim ? " ("+AYLAR[aySecim.ay]+" "+aySecim.yil+")" : ""));
   
   
@@ -10396,6 +10311,7 @@ function yilPdfBlobOlustur(){
 }
 
 async function yilPdfPaylas(){
+  const raporUid=kullanici?.uid;
   /* Korumasızdı: kütüphane veya font yüklenemezse (internet yok) fonksiyon
      yakalanmayan bir hatayla ölüyor, kullanıcı düğmeye basıyor ama hiçbir
      şey olmuyor ve sebebini göremiyordu (0.1.0.5). */
@@ -10405,6 +10321,7 @@ async function yilPdfPaylas(){
     const blob = yilPdfBlobOlustur();
     if(!blob){ toast("Önce yıl verisi yüklensin"); return; }
     const dosyaAdi = "Yil-Raporu-"+yilSon.yil+".pdf";
+    if(!raporUid || kullanici?.uid!==raporUid || $("#ekran-uygulama").classList.contains("gizli"))return;
     await pdfDosyaPaylas(blob, dosyaAdi, "Yıl Raporu — "+yilSon.yil);
   
   
@@ -10883,8 +10800,8 @@ document.addEventListener("DOMContentLoaded", ()=>{
   olcekUygula();   /* ilk boyamadan önce ölçek geçerli olsun */
 
   $("#pd54-yeniden-dene").addEventListener("click",()=>location.reload());
-  setTimeout(()=> $("#acilis").classList.add("kapan"), 450);
-  setTimeout(()=> $("#acilis").style.display = "none", 900);
+
+
 
   /* Geri bildirim */
   $("#btn-geribildirim").addEventListener("click", async ()=>{
@@ -11624,7 +11541,8 @@ document.addEventListener("DOMContentLoaded", ()=>{
   $("#btn-hg-iptal").addEventListener("click", ()=> hesapModalAc("hesap-gonder-modal", false));
   $("#btn-hg-kapat").addEventListener("click", ()=> hesapModalAc("hesap-gonder-modal", false));
   $("#btn-hg-dekont").addEventListener("click", ()=>{
-    if(hesapSonDekont && hesapSonDekont.blob) pdfDosyaPaylas(hesapSonDekont.blob, hesapDekontAdi(hesapSonDekont.t), "Dekont");
+    if(hesapSonDekont?.blob) pdfDosyaPaylas(hesapSonDekont.blob, hesapDekontAdi(hesapSonDekont.t));
+    else if(hesapSonDekont)hesapDekontPaylas(hesapSonDekont.t);
   });
   $("#btn-hg-dekont-metin").addEventListener("click", ()=>{
     if(hesapSonDekont) hesapMetinPaylas("Dekont", hesapDekontMetni(hesapSonDekont.t));
@@ -12273,7 +12191,7 @@ document.addEventListener("DOMContentLoaded", ()=>{
     $("#modal-perde").classList.remove("acik");
     $("#donem-modal").classList.remove("acik");
     $("#ay-modal").classList.remove("acik");
-    if(donemMod==="pdf") pdfYazdir(b,s);
+    if(donemMod==="pdf") pdfPaylas(b,s).catch(e=>hataGoster(e,"PDF"));
     else if(donemMod==="png") gorselPaylas(b,s);
     else raporPaylas(b,s);
   };
@@ -12671,6 +12589,7 @@ document.addEventListener("DOMContentLoaded", ()=>{
     $("#pin-alt-baslik").textContent="PIN kasası güvenli biçimde kontrol ediliyor…";
     $("#pin-hata").textContent="";
     $("#pin-ekran").classList.remove("kapaniyor");
+    document.dispatchEvent(new Event("kasa-aciliyor"));
     $("#pin-ekran").classList.add("acik");
     $("#btn-pin-unuttum").classList.add("gizli");
     $("#btn-pin-biyometrik").classList.add("gizli");
@@ -12696,7 +12615,8 @@ document.addEventListener("DOMContentLoaded", ()=>{
     window.pinEkraniIptal();
     try{await auth.signOut();}catch(e){
       $("#pin-hata").textContent="Hesaptan çıkış yapılamadı: bağlantını kontrol et.";
-      $("#pin-ekran").classList.add("acik");
+      document.dispatchEvent(new Event("kasa-aciliyor"));
+    $("#pin-ekran").classList.add("acik");
     }
   });
   const pinNoktalariCiz=()=>kasaGorseli(pinGirilen,pinHaneSayisi());
@@ -14341,7 +14261,9 @@ document.addEventListener("DOMContentLoaded", ()=>{
   });
 
   kartArayuzuKur();
-  document.addEventListener("giris-karti-acildi",havaBaslat,{once:true});
+  document.addEventListener("kova-sesi",()=>sahaSesi("su"));
+  if(document.documentElement.classList.contains("acilista"))document.addEventListener("giris-karti-acildi",havaBaslat,{once:true});
+  else havaBaslat();
   sahaCubugunuKur();
   basla();
 });

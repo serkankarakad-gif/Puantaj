@@ -1,3 +1,7 @@
+## 0.1.6.13 · 28 Kasım 2026
+
+Kovalı giriş hesap yüklenirken otomatik başlar. PIN halkaları ayrı animasyonlarla döner. PDF gönderme işlemlerinde WhatsApp ve cihaz paylaşım seçenekleri birleştirildi.
+
 ## 0.1.6.12 · 28 Kasım 2026
 
 Koşucu kovayı ekrana fırlatınca giriş kartı açılır. PIN kasasında her rakam kendi halkasını oka hizalar. Hafif modda da iki sahne çalışır.
