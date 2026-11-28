@@ -1,3 +1,34 @@
+## 0.1.6.12 · 28 Kasım 2026
+
+Koşucu kovayı ekrana fırlatınca giriş kartı açılır. PIN kasasında her rakam kendi halkasını oka hizalar. Hafif modda da iki sahne çalışır.
+
+## 0.1.6.11 · 28 Kasım 2026
+
+PDF paylaşımı telefonun paylaşım menüsüne dosya eki gönderir. Gerekirse hazır belge yeniden paylaşılabilir veya indirilebilir.
+
+## 0.1.6.10 · 28 Kasım 2026
+
+- Kovalı, su sıçramalı giriş ekranı, kayıt, gerçek e-posta kurtarma ve üst çubukta beş tema.
+- Yeni dört haneli ve önceki altı haneli kasalar için ayrı halka sayıları. Kayıt sırasında belirlenen PIN kasada doğrulanır.
+- Kredi Kartlarım ekranında 24 banka seçeneği, BIN önerisi, son dört hane, iki yüzlü önizleme, kart sayısı ve toplam borç. Ödemeler güncel borçla birlikte tek işlemde kaydedilir.
+- Aynı Open-Meteo yanıtından konum, sıcaklık, veri saati, ayrıntılı tahmin ve otomatik yağmur. Konum alınamadığında Samsun etiketi görünür.
+
+## 0.1.6.9 · 22 Kasım 2026
+
+- Puantajda ay ve hafta görünümleri arasında geçiş, haftalık hakediş ve satırdan gün kaydı.
+- Hesaba ve güne bağlı cihaz taslakları. Kayıt başka bir yerde değiştiğinde taslağı uygulama veya silme seçimi.
+- Aylık PDF için dönem seçimi, tutar özeti, ayrıntılı çizelge, yazdırma ve dosya paylaşımı.
+
+## 0.1.6.8 · 22 Kasım 2026
+
+- Saha defterinde şirket hesabı, gün kaydı, avans, haftalık çizelge ve notlar yan yana kullanılabiliyor.
+- Sol menü parmakla açılıp kapanıyor. Bölüm adları Türkçe karakterlerle veya sade yazımla aranabiliyor. Ayarlar ve Araçlar kendi kategori süzgeçlerine sahip.
+- Gönderilen şantiye fotoğrafı giriş ve PIN ekranlarında kullanılıyor. Uygulama, bildirim ve ana ekran simgeleri aynı defter işaretini taşıyor.
+- Cihaz kilidi kullanıcı hesabına bağlandı. Biyometrik onayda kayıtlı açık anahtar ile imza kontrol ediliyor. Başarısız PIN denemeleri için cihazda bekleme uygulanıyor.
+- Aylık çizelge, yıl dökümü, iş ve masraf raporları ile kişisel dekont ortak belge künyesini kullanıyor. Türkçe yazı tipleri, PDF motoru ve tablo bileşeni talep üzerine paket içinden yükleniyor.
+- Güncelleme onaydan sonra devreye giriyor. Uygulama kendi klasörünün sürümlü önbelleğini kullanıyor.
+- Bu dağıtım 0.1.6.4 kaynak paketinden hazırlanmıştır. Firebase yapılandırması, Firestore kuralları, koleksiyon yolları ve FIFO hesaplama işlevleri kaynak sürümden korunmuştur.
+
 ## 0.1.6.4 — Hesabım: giriş zamanına göre bakiye, dekont paylaşımı (07.11.2026)
 - **`hesapHareketleriUret`:** ödeme, kaydın `olusturma` (girildiği an) zamanı ≥ hesabın `olusturma` zamanı ise sayılır; `olusturma===null` (şu an yazılıyor) sayılır; zaman damgası olmayan eski kayıtlar eskisi gibi `tarih ≥ baslangic`. Kesinti ve bilinmeyen türler yine hariç. Ödeme kayıtlarına yazma yok.
 - **Dekont:** gönderim sonrası otomatik `pdfDosyaPaylas` çağrısı kaldırıldı (kullanıcı dokunuşu süresi dolunca `navigator.share` reddediliyordu). `#hg-basari` paneli: PDF arka planda hazırlanır, `#btn-hg-dekont` basılınca anında paylaşılır; `#btn-hg-dekont-metin` dekontu yazı olarak `navigator.share`/`wa.me` ile gönderir (dosya paylaşımı olmayan WebView/APK için). Hareketler listesinde `Dekont (PDF)` ve `WhatsApp'a yaz`; hareketler açılırken PDF kütüphanesi önceden yüklenir.

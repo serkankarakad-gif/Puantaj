@@ -1,3 +1,15 @@
+# 0.1.6.10 hava ve kart bilgileri
+
+Konum izni verilirse hava verisini almak için enlem ve boylam üç ondalık basamağa yuvarlanarak Open-Meteo’ya gönderilir. Konum kullanılamadığında Samsun koordinatları kullanılır. Kartın ilk haneleri yalnızca ekrandaki banka önerisi için işlenir. Banka, takma ad, isteğe bağlı son dört hane ve ağ adı kartın mevcut Firestore belgesine yazılır. Bu belgeler projenin mevcut puantaj erişim kurallarına tabidir.
+
+# 0.1.6.9 gün taslakları
+
+Gün formunda değiştirilen durum, not, şantiye, mesai ve saat alanları bu tarayıcının yerel depolamasında ilgili hesap ve tarih altında tutulur. Çakışmayı anlayabilmek için değiştirilen alanın önceki değeri de saklanır. Fotoğraf ve konum taslağa dahil edilmez. Taslak cihazlar arasında eşitlenmez. Başarılı kayıt, “Taslağı sil” düğmesi veya tarayıcının site verilerini temizlemek bu taslağı kaldırır.
+
+# 0.1.6.8 cihaz kayıtları
+
+Bu sürüm desteklenen cihazlarda, kullanıcı tercih ettiğinde, hesaba bağlı WebAuthn kimliği ile açık anahtarı tarayıcıda saklar. Yanlış PIN denemelerinin sayısı ve bekleme süresi de ilgili hesabın cihaz verisinde tutulur. Mevcut Firebase alanları ve rapor içerikleri için önceki proje notları aşağıdadır.
+
 # KVKK Uyumu ve Gizlilik Belgeleri — Şablonlar ve Yapılacaklar
 
 > ⚠️ **ÖNEMLİ UYARI — BU HUKUKİ TAVSİYE DEĞİLDİR.**

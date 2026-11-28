@@ -1,142 +1,64 @@
-/* Puantaj Defterim — service worker (çevrimdışı kabuk) */
-const KASA = "puantaj-0.1.6.4";
-const SW_SURUM = "0.1.6.4";
-/* ÇEKİRDEK: uygulamanın açılması için ŞART olan dosyalar. addAll atomiktir —
-   biri bile inmezse kurulum tamamen başarısız olur, bu yüzden burada sadece
-   gerçekten zorunlu olanlar var. */
-const DOSYALAR = ["./", "./index.html", "./manifest.webmanifest", "./style.css", "./app.js", "./firebase-config.js", "./sabitler.js", "./pin-arka-fotograf.jpg"];
-/* EK: sadece PDF üretilirken gereken ~1,05 MB'lık fontlar. 0.0.2.3'te çekirdekten
-   ayrıldılar çünkü:
-     1) addAll atomik olduğu için, zayıf şantiye internetinde bu 1 MB'ın yarıda
-        kalması TÜM çevrimdışı kurulumu düşürüyordu (uygulama hiç çevrimdışı
-        çalışmaz hale geliyordu, sebebi de görünmüyordu),
-     2) kurulumu gereksiz yere uzatıyorlardı.
-   Artık kurulum çekirdek inince tamamlanıyor; fontlar arka planda, başarısız
-   olsa bile kurulumu etkilemeden önbelleğe alınıyor. İnmezlerse PDF yine
-   üretilir (app.js "helvetica" yedeğine düşer). */
-const EK_DOSYALAR = ["./font-liberationsans-regular.js", "./font-liberationsans-bold.js"];
-
-self.addEventListener("install", e => {
-  e.waitUntil(
-    caches.open(KASA).then(c =>
-      c.addAll(DOSYALAR).then(() => {
-        /* Bilerek waitUntil zincirine BAĞLANMIYOR: arka planda ilsin, kurulumu bekletmesin */
-        EK_DOSYALAR.forEach(u => c.add(u).catch(() => {}));
-      })
-    )
-    /* skipWaiting() BİLEREK ÇAĞRILMIYOR (0.0.3.0).
-       Eskiden kurulum biter bitmez `skipWaiting()` çağrılıyor, activate'te de
-       `clients.claim()` yapılıyordu. Bu, yeni sürüm yayınlandığı anda çalışan
-       sayfayı yeni service worker'ın devralması demek — kullanıcı tam puantaj
-       veya masraf formu doldururken sayfa yenilenip GİRDİĞİ VERİ KAYBOLABİLİYORDU.
-       Ayrıca sayfa v1 kodunu çalıştırırken worker v2 olabildiği için sürüm
-       çarpıklığı (version skew) riski vardı.
-       Artık yeni sürüm "waiting" durumunda bekliyor; app.js kullanıcıya
-       "Yeni sürüm hazır — Yenile" bildirimi gösteriyor ve kullanıcı onaylayınca
-       aşağıdaki SKIP_WAITING mesajı geliyor. Karar kullanıcıda. */
-  );
+/* Puantaj Defterim — sürümün sayfası, stili ve kodu birlikte devralınır. */
+const SW_SURUM = "0.1.6.12";
+const KAPSAM = self.registration.scope;
+const KASA_ON_EK = "puantaj-defter:"+new URL(KAPSAM).pathname+":";
+const KASA = KASA_ON_EK+SW_SURUM;
+const DOSYALAR = ["index.html","style.css","app.js","firebase-config.js","sabitler.js",
+  "manifest.webmanifest","pin-arka-fotograf.jpg","font-liberationsans-regular.js","font-liberationsans-bold.js"];
+const varliklar = new Set(DOSYALAR.map(ad=>new URL(ad,KAPSAM).href));
+const indeks = new URL("index.html",KAPSAM).href;
+self.addEventListener("install",event=>{
+  event.waitUntil((async()=>{
+    const cache=await caches.open(KASA);
+    await cache.addAll([...varliklar].map(url=>new Request(url,{cache:"reload"})));
+  })());
 });
-
-/* Kullanıcı "Yenile"ye bastığında app.js bu mesajı gönderir. */
-self.addEventListener("message", e => {
-  if (e.data && e.data.tip === "SKIP_WAITING") self.skipWaiting();
-  if (e.data && e.data.tip === "GET_VERSION" && e.ports && e.ports[0]) e.ports[0].postMessage({surum:SW_SURUM});
+self.addEventListener("message",event=>{
+  if(event.data?.tip==="SKIP_WAITING")event.waitUntil(self.skipWaiting());
+  if(event.data?.tip==="GET_VERSION")event.ports[0]?.postMessage({surum:SW_SURUM});
 });
-
-self.addEventListener("activate", e => {
-  e.waitUntil(
-    caches.keys()
-      .then(adlar => Promise.all(adlar.filter(a => a !== KASA && a !== "puantaj-duyuru").map(a => caches.delete(a))))
-      .then(() => self.clients.claim())   /* skipWaiting sadece kullanıcı onayıyla tetiklendiği için burada güvenli */
-  );
-});
-
-self.addEventListener("fetch", e => {
-  const istek = e.request;
-  if (istek.method !== "GET") return;
-  const url = new URL(istek.url);
-  const ayniKok = url.origin === self.location.origin;
-
-  /* ── DIŞ KÜTÜPHANELER: çevrimdışı için önbelleğe al ────────────────
-     Uygulama 10 dış kütüphane kullanıyor (Firebase SDK, jsPDF, SheetJS,
-     html2canvas, Tesseract). Eskiden bunların tamamı `if(!ayniKok) return`
-     ile service worker'ı atlıyordu — yani ÖNBELLEĞE HİÇ ALINMIYORLARDI.
-     Sonuç: internet yokken uygulama açılıyor ama Firebase bile yüklenemiyor;
-     PDF/Excel çıkarmak da mümkün olmuyordu. Çevrimdışı çalışma iddiası
-     kısmen boştu.
-
-     Bunlar sürüm numaralı, sabit adresler (örn. jspdf/2.5.1/...) — yani
-     içerikleri hiç değişmez. Bu yüzden "önce önbellek" güvenli.
-     API çağrıları (hava durumu, haber, kur, Firestore) BU LİSTEDE YOK:
-     onların taze olması gerekiyor, önbelleğe alınmamalı. */
-  const KUTUPHANE = /^https:\/\/(www\.gstatic\.com\/firebasejs|cdn\.sheetjs\.com|cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net\/npm\/tesseract|fonts\.googleapis\.com|fonts\.gstatic\.com)/;
-  if (!ayniKok) {
-    if (KUTUPHANE.test(istek.url)) {
-      e.respondWith(
-        caches.match(istek).then(c => c || fetch(istek).then(y => {
-          /* Yalnızca başarılı yanıtları sakla; hatalı/kısmi yanıt önbelleğe
-             girerse kütüphane kalıcı olarak bozuk kalır. */
-          if (y && (y.ok || y.type === "opaque")) {
-            const kopya = y.clone();
-            caches.open(KASA).then(k => k.put(istek, kopya));
-          }
-          return y;
-        }).catch(() => caches.match(istek)))
-      );
+self.addEventListener("activate",event=>{
+  event.waitUntil((async()=>{
+    for(const name of await caches.keys()){
+      if(name===KASA)continue;
+      if(name.startsWith(KASA_ON_EK)){await caches.delete(name);continue;}
+      if(/^puantaj-\d+(?:\.\d+){3}$/.test(name)){
+        const old=await caches.open(name);
+        if(await old.match(indeks))await caches.delete(name);
+      }
     }
-    return; /* Firebase/API istekleri SW'ye takılmasın */
-  }
-
-  /* Sayfa: önce ağ, olmazsa önbellek (çevrimdışı açılış) */
-  if (istek.mode === "navigate") {
-    e.respondWith(
-      fetch(istek)
-        .then(y => {
-          const kopya = y.clone();
-          caches.open(KASA).then(c => c.put("./index.html", kopya));
-          return y;
-        })
-        .catch(() => caches.match("./index.html"))
-    );
-    return;
-  }
-  /* UYGULAMA KODU (app.js, style.css, sabitler.js): önce AĞ, olmazsa önbellek.
-     ─────────────────────────────────────────────────────────────────────
-     Eskiden bunlar da "önce önbellek" ile sunuluyordu. Sonucu şuydu: sunucuya
-     yeni sürüm yüklense bile telefondaki eski service worker eski app.js ve
-     style.css'i vermeye devam ediyor, kullanıcı "hiçbir şey değişmemiş"
-     görüyordu. Yeni kod ancak "Şimdi Yenile"ye basıldıktan sonra devreye
-     giriyordu — basılmazsa hiç.
-     Bu üç dosya uygulamanın kendisi; birkaç yüz milisaniyelik ağ gecikmesi,
-     "güncelleme hiç gelmiyor" sorununa değmez. İnternet yoksa önbellek yedeği
-     zaten devrede, yani çevrimdışı çalışma bozulmuyor. */
-  const yol = new URL(istek.url).pathname;
-  const uygulamaKodu = /\/(app|style|sabitler)\.(js|css)$/.test(yol);
-  if (uygulamaKodu) {
-    e.respondWith(
-      fetch(istek).then(y => {
-        const kopya = y.clone();
-        caches.open(KASA).then(k => k.put(istek, kopya));
-        return y;
-      }).catch(() => caches.match(istek))
-    );
-    return;
-  }
-
-  /* Diğer aynı-kök dosyalar (fontlar, ikonlar, resim): önce önbellek —
-     bunlar sürümle birlikte değişmediği için hızlı sunulmaları daha değerli. */
-  e.respondWith(
-    caches.match(istek).then(c => c || fetch(istek).then(y => {
-      const kopya = y.clone();
-      caches.open(KASA).then(k => k.put(istek, kopya));
-      return y;
-    }))
-  );
+    await self.clients.claim();
+  })());
 });
-
+self.addEventListener("fetch",event=>{
+  const request=event.request;
+  if(request.method!=="GET")return;
+  const url=new URL(request.url);
+  if(url.origin!==self.location.origin){
+    const kutuphane=/^https:\/\/(www\.gstatic\.com\/firebasejs\/|cdn\.sheetjs\.com\/|cdnjs\.cloudflare\.com\/|cdn\.jsdelivr\.net\/npm\/tesseract)/;
+    if(!kutuphane.test(url.href))return;
+    event.respondWith((async()=>{
+      const cache=await caches.open(KASA);
+      const hit=await cache.match(request);
+      if(hit)return hit;
+      const result=await fetch(request);
+      if(result.ok || result.type==="opaque"){try{await cache.put(request,result.clone());}catch(_){}}
+      return result;
+    })());
+    return;
+  }
+  if(url.searchParams.has("pd51_version_check"))return;
+  const canonical=url.origin+url.pathname;
+  const isEntry=request.mode==="navigate" && (canonical===KAPSAM || canonical===indeks);
+  if(!isEntry && !varliklar.has(canonical))return;
+  event.respondWith((async()=>{
+    const cache=await caches.open(KASA);
+    return (await cache.match(isEntry?indeks:canonical)) || fetch(request);
+  })());
+});
 
 /* ---------- 🔔 Bildirim: arka planda göster ---------- */
-const IKON = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAIAAADdvvtQAAADJElEQVR4nO3dy20UURBAURs5B1gQFmESBqGwIAvYIUsWP9/Br6rnnL2tfjW3q8cayfP4/sPHB3itd6cvgN0ERCIgEgGRCIhEQCQCIhEQiYBIBEQiIBIBkQiIREAkAiIREImASAREIiASAZEIiERAJAIiERCJgEgERCIgEgGRCIhEQCRPpy/gvG+fv776Zz98uvd/jmMDkQiIREAkAiIREImASAREIiASAZEIiERAJI93+1UH5SOwl+72Q7H7Cui20fzKXcV0FwG9TTcv3UNJFw/oVDrPXTujawY0oZuXLlnS1QKamc5zF8voUn/Gz6/nYclF/r2LbKCNr8o1VtH6gDam89z2jHY/wrbX87D/CIsD2j76n1YfZOUjbPXEf2Pj42zfBrpqPQ87j7ZsA70c8R/v2rOvyisub9ce2rSBNt6gr7DrmGsC2jXWaNFhdwS0aKC3suXICwLaMsqbW3Hw6QGtGOL/M//4owOaP743MHwIcwMaPri3NHkUQwOaPLIjxg5kaEBsMTGgsXfbWTPHMi6gmWMaYuBwZgU0cEDTTBvRrIBYZ1BA0+6tsUYNalBAbDQloFF31XxzxjUioDnjWGTI0EYExF7nAxpyJ200YXTnA2I1AZEcDmjCEl7t+ABtIJKTAR2/e67h7BhtIBIBkRwLyPPrhg4O0wYiERCJgEjOBOQN0M2dGqkNRCIgEgGRCIjkQEDeQf8nRwZrA5EIiERAJAIiebrVL/LWeIJ/ehVu8h/NbxbQKcPDHX55nUcYiYBIBEQiIBIBkQiIREAkAiIREImASAREsuxbm5nGBiIREImASAREIiASAZEIiERAJAIiERCJgEgERCIgEgGRCIhEQCQCIhEQiYBIBEQiIBIBkQiIREAkAiIREImASAREIiASAZEIiERAJAIiERCJgEgERCIgEgGRCIhEQCQCIhEQiYBIBEQiIBIBkQiIREAkAiIREImASAREIiASAZE8fv9y+hLYzAYiERCJgEgERCIgEgGRCIhEQCQCIhEQiYBIBEQiIBIBkQiIREAkAiIREImASAREIiASAZEIiERAJAIiERDJD17Trqk1D/6oAAAAAElFTkSuQmCC";
+const IKON = "data:image/png;base64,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";
 self.addEventListener("push", e => {
   let v = {};
   try{ v = e.data ? e.data.json() : {}; }catch(err){}

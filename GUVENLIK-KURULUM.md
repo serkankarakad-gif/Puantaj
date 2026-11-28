@@ -1,3 +1,15 @@
+# 0.1.6.8 cihaz kilidi
+
+Firebase proje ayarları ve Firestore kuralları gönderilen sürümle aynıdır. Bu dağıtım için Firebase konsoluna yeni belge veya kural eklemek gerekmez.
+
+**PIN.** Yeni kasalar dört hanelidir. Önceki altı haneli PIN mevcut özetiyle doğrulanır. Aynı hesabı kullanan cihazları yeni sürüme güncelledikten sonra yeni PIN belirleyin. Beş yanlış PIN girişinden sonra bu tarayıcıdaki ilgili hesap 30 saniye bekler. Sonraki hatalarda süre en çok beş dakikaya çıkar. Başarılı PIN girişi sayacı temizler.
+
+**Biyometri.** Önce PIN ile girip Ayarlar → PIN kilidi bölümünde kayıt yap. Eski sürümde saklanan hesap kimliğinden bağımsız cihaz anahtarı yeniden kayıt gerektirir. Yeni kayıt her hesap için ayrı tutulur. Tarayıcı, cihaz onayının imzasını, tek kullanımlık istek değerini ve site adresini doğrular. Firestore erişim izinleri Firebase tarafından uygulanır.
+
+**Paylaşılan kayıtlar.** Paketteki Firestore kurallarında oturum açmış kullanıcılar `kullanicilar` ağacını okuyabilir. Bu iki kişinin aynı projeyi kullanmasında görünürlüğü etkiler. Canlı projedeki yayınlanmış kurallar ayrı bir ortamdır.
+
+## Kaynak sürümün Firebase kurulum notları
+
 # 0.1.6.2 — Hesabım (kişisel hesap kartı) kuralları
 
 ## ZORUNLU, bir kereye mahsus
