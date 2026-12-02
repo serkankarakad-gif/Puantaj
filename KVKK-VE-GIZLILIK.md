@@ -1,3 +1,7 @@
+## Hava durumu için konum kullanımı
+
+Uygulama öndeyken tarayıcıdan gelen konum saniyede bir değerlendirilir. Konum geçmişi oluşturulmaz. Hava tahmini için kullanılan koordinatlar üç ondalık basamağa yuvarlanır. Günlük yağmur göstergesi için tarayıcıda yalnızca son bölge (bir ondalık basamak) ve ilgili gün tutulur. Arka plana geçildiğinde konum takibi durur.
+
 # 0.1.6.10 hava ve kart bilgileri
 
 Konum izni verilirse hava verisini almak için enlem ve boylam üç ondalık basamağa yuvarlanarak Open-Meteo’ya gönderilir. Konum kullanılamadığında Samsun koordinatları kullanılır. Kartın ilk haneleri yalnızca ekrandaki banka önerisi için işlenir. Banka, takma ad, isteğe bağlı son dört hane ve ağ adı kartın mevcut Firestore belgesine yazılır. Bu belgeler projenin mevcut puantaj erişim kurallarına tabidir.

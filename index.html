@@ -21,7 +21,7 @@
 <meta name="theme-color" content="#191c1e">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Puantaj Defterim — VIP Tam Sistem</title>
-<meta name="application-version" content="0.1.6.13">
+<meta name="application-version" content="0.1.6.15">
 
 <!-- ================= iOS / Safari "Ana ekrana ekle" desteği ================= -->
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -527,7 +527,7 @@
       <li class="menu-grup" data-grup-baslik="gunluk" role="button" tabindex="0"><span>Günlük işler</span><span class="menu-grup-ok">▾</span></li>
       <li data-grup="gunluk"><button data-goruntu="puantaj"><span class="ikon"><svg class="pd-icon" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16v15H4z M4 10h16 M8 3v5m8-5v5 M8 14h2m4 0h2m-8 3h2"></path></svg></span> Puantaj çizelgesi</button></li>
       <li data-grup="gunluk"><button data-goruntu="notlar"><span class="ikon"><svg class="pd-icon" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h11l3 3v15H5z M8 9h8m-8 4h8m-8 4h5"></path></svg></span> Not defterim</button></li>
-      <li data-grup="gunluk"><button id="btn-hava-menu"><span class="ikon"><svg class="pd-icon" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 18a4 4 0 0 1 0-8 6 6 0 0 1 11-2 5 5 0 1 1 1 10z"></path></svg></span> Hava Durumu</button></li>
+      <li data-grup="gunluk"><button id="btn-hava-menu"><span class="ikon"><svg class="pd-icon" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 18a4 4 0 0 1 0-8 6 6 0 0 1 11-2 5 5 0 1 1 1 10z"></path></svg></span> Hava Durumu<small id="menu-hava-ozet"></small></button></li>
       <li data-grup="gunluk"><button data-goruntu="arama"><span class="ikon"><svg class="pd-icon" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.5 15.5L21 21 M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0z"></path></svg></span> Kayıt ara</button></li>
 
       <li class="menu-grup" data-grup-baslik="para" role="button" tabindex="0"><span>Para ve hesap</span><span class="menu-grup-ok">▾</span></li>
@@ -597,6 +597,13 @@
         <div class="alt" id="gunun-soz" style="margin-top:6px;color:var(--sari);font-style:italic"></div>
       </div>
 
+      <section class="saha-hafta" aria-labelledby="ana-haftalik-baslik">
+        <div><h2 id="ana-haftalik-baslik">Bu hafta kazandığın</h2><small id="ana-haftalik-tarih">Pazartesiden bugüne</small></div>
+        <strong id="ana-haftalik-tutar">—</strong>
+      </section>
+      <button type="button" id="hava-uyari-satir" aria-label="Saatlik hava durumunu aç">
+        <span><b id="ana-hava-baslik">Hava durumu</b><small id="ana-hava-detay">Konum ve hava verisi bekleniyor</small></span><span aria-hidden="true">›</span>
+      </button>
       <div class="kart-serit" id="kart-serit">
       <div class="kart-yuva">
       <div class="banka-kart sirket" id="sirket-kart">
@@ -684,7 +691,6 @@
           </div>
         </div>
       </div>
-      <div class="gizli" id="hava-uyari-satir" style="background:var(--girdi);border:1.5px solid var(--mesai);border-radius:12px;padding:11px 14px;font-size:13.5px;margin-bottom:14px;cursor:pointer"></div>
       <div class="kart gizli" id="bildirim-kutusu">
         <div class="gizli" id="tatil-kart" style="border-left:3px solid var(--sari);padding:9px 12px">
           <div id="tatil-metin" style="font-size:13.5px;line-height:1.6"></div>
@@ -704,7 +710,7 @@
       <div class="vip-kart-ozet"><button type="button" id="kart-ozet-borc"><span>Toplam kart borcu</span><strong>—</strong></button><button type="button" id="kart-ozet-adet"><span>Kayıtlı kart sayısı</span><strong>—</strong></button></div>
       <div class="kart gizli" id="yenilik-kart" style="border-color:var(--sari)">
         <h2>Neler yeni?</h2>
-        <ul style="padding-left:18px;font-size:13.5px;line-height:1.85"><li><b>Giriş ve kasa</b>Su sıçramasıyla açılan giriş, beş tema ve PIN girerken hizalanan halkalar.</li><li><b>Kartlarım</b>Bankayı seç, kartın iki yüzünü çevir ve ödemeni kendi defterine işle.</li><li><b>Canlı hava</b>Güncel hava yağmurluysa ekranda damlalar belirir.</li></ul>
+        <ul style="padding-left:18px;font-size:13.5px;line-height:1.85"><li><b>Sahadaki hava</b> Konumun değiştikçe tahmin yenilenir. Gün notunu yazarken de yağmur damlaları ve kar taneleri görünür.</li><li><b>Saatlik tahmin</b> Menüde önümüzdeki 24 saatin yağış olasılığını görebilirsin.</li><li><b>Haftalık kazanç</b> Ana ekranda pazartesiden bugüne kazandığın tutarı takip edebilirsin.</li></ul>
         <button class="btn btn-cizgili" id="btn-yenilik-kapat">Süper, kapat</button>
       </div>
       <div class="kart gizli" id="ana-hedef-kart">
@@ -844,8 +850,8 @@
         <div id="hte-detay" style="font-size:13px;opacity:.75;margin-top:8px"></div>
       </div>
       <div style="background:rgba(0,0,0,.15);border-radius:18px 18px 0 0;margin-top:16px;padding:16px 18px;min-height:50vh">
-        <div style="font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.75;margin-bottom:10px">Sonraki saatler</div>
-        <div id="hte-saatlik" style="display:flex;gap:6px;padding-bottom:14px;border-bottom:1px solid rgba(255,255,255,.15);margin-bottom:14px"></div>
+        <div style="font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.75;margin-bottom:10px">Saatlik tahmin · Yağış olasılığı</div>
+        <div tabindex="0" role="region" aria-label="Önümüzdeki 24 saatin hava tahmini" id="hte-saatlik" style="display:flex;gap:6px;padding-bottom:14px;border-bottom:1px solid rgba(255,255,255,.15);margin-bottom:14px"></div>
         <div style="font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.75;margin-bottom:6px">Önümüzdeki günler</div>
         <div id="hte-gunluk"></div>
         <p style="font-size:11.5px;opacity:.6;margin-top:16px;text-align:center"><span id="hte-konum"></span> · <a href="https://open-meteo.com/" target="_blank" rel="noopener" style="color:inherit">Open-Meteo</a></p>
@@ -895,10 +901,10 @@
 <div class="kart pd55-panel" id="pd55-panel">
  <header class="pd55-head">
   <div class="pd55-sigil" aria-hidden="true">✦</div>
-  <div><div class="pd55-overline">PUANTAJ DEFTERİM · <span class="surum-otomatik">0.1.6.13</span></div><h2>Veri Kalkanı</h2><p>Güncellemeden önce kontrol et, yedeğini doğrula, riskleri gör.</p></div>
+  <div><div class="pd55-overline">PUANTAJ DEFTERİM · <span class="surum-otomatik">0.1.6.15</span></div><h2>Veri Kalkanı</h2><p>Güncellemeden önce kontrol et, yedeğini doğrula, riskleri gör.</p></div>
  </header>
  <div class="pd55-stats" id="pd55-stats" aria-live="polite">
-  <div><small>Uygulama</small><strong id="pd55-version">0.1.6.13</strong></div>
+  <div><small>Uygulama</small><strong id="pd55-version">0.1.6.15</strong></div>
   <div><small>Bağlantı</small><strong id="pd55-online">Kontrol edilmeli</strong></div>
   <div><small>JSON yedek</small><strong id="pd55-backup-age">Bilinmiyor</strong></div>
  </div>
@@ -932,7 +938,7 @@
 </div>
 
 <div class="kart pd54-denetim" id="pd54-denetim">
-  <div class="pd54-eyebrow">KALİTE MERKEZİ · <span class="surum-otomatik">0.1.6.13</span></div>
+  <div class="pd54-eyebrow">KALİTE MERKEZİ · <span class="surum-otomatik">0.1.6.15</span></div>
   <h2>Uygulama Sağlık Kontrolü</h2>
   <p>Arayüz, sürüm, bağlantı, PIN altyapısı, PDF kaynakları, yedekleme ve çevrimdışı hazırlığı için <strong>salt-okunur</strong> kontroller. Her kontrolün sonucu ayrı gösterilir; Firebase kayıtları yazılmaz veya silinmez.</p>
   <div class="pd54-aksiyonlar"><button type="button" class="btn btn-sari" id="pd54-denetle">Sistem kontrolünü başlat</button><button type="button" class="btn btn-cizgili" id="pd54-rapor" disabled>Raporu indir</button></div>

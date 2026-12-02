@@ -1,3 +1,11 @@
+## 0.1.6.15 · 2 Aralık 2026
+
+Puantaj ekranında ve gün notu yazarken güncel yağışa göre kar veya yağmur görünür. Uygulama öndeyken cihazın son konumu saniyede bir kontrol edilir. Hava bölgesi değiştiğinde tahmin yenilenir.
+
+## 0.1.6.14 · 29 Kasım 2026
+
+Ana ekrana haftanın başından bugüne kazanç ve günlük yağmur bilgisi eklendi. Menüdeki saatlik tahmin her saat için yağış olasılığını gösterir. Sol kenardaki okla menü açılır.
+
 ## 0.1.6.13 · 28 Kasım 2026
 
 Kovalı giriş hesap yüklenirken otomatik başlar. PIN halkaları ayrı animasyonlarla döner. PDF gönderme işlemlerinde WhatsApp ve cihaz paylaşım seçenekleri birleştirildi.
