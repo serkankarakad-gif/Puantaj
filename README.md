@@ -1,6 +1,6 @@
 # Puantaj Defterim
 
-**Sürüm 0.1.6.19** · Telefon ve masaüstü tarayıcıda çalışan şantiye puantaj defteri.
+**Sürüm 0.1.6.20** · Telefon ve masaüstü tarayıcıda çalışan şantiye puantaj defteri.
 
 ## Puantajı kullanma
 
@@ -23,6 +23,8 @@ E-postan ve parolanla giriş yap. Açık bir hesap algılandığında hesabı se
 Kredi kartlarım bölümünde bankanı elle seçebilir veya ilk 6 ya da 8 haneden öneri alabilirsin. Bankayı ve kart adını kontrol et. İstersen kartı ayırt etmek için son dört haneyi ekle. Karta dokunarak arka yüzünde borcu görebilirsin. Kayıtlı karttan ödeme işlemek için internet bağlantısı gerekir. Kart ödemeleri puantaj avanslarından bağımsızdır.
 
 Ana ekrandaki haftalık tutar pazartesiden bugüne işlenen kazançları toplar. Hava menüsünde konum ve saatlik tahmin görünür. Ekran efekti telefonun ya da elle seçilen Türkiye konumunun içinde bulunulan saatine uyar. GPS beklenirken uygulama başka bir şehir seçmez.
+
+Telefonlarda yağmur ve kar, dokunmaları engellemeyen şeffaf bir 2B katmanda gösterilir. Yazma ve kaydırma sırasında saniyede çizilen kare sayısı otomatik olarak azalır.
 
 ## Günlük kullanım
 
