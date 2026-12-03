@@ -1,109 +1,14 @@
-# 0.1.6.8 cihaz kilidi
+## 0.1.6.19 erişim kurulumu
 
-Firebase proje ayarları ve Firestore kuralları gönderilen sürümle aynıdır. Bu dağıtım için Firebase konsoluna yeni belge veya kural eklemek gerekmez.
+Firebase Console → Firestore Database → Kurallar bölümünde bu paketin firestore.rules dosyasını yayınla. Kuralları ve aynı sürümün web dosyalarını kendi projenin ilgili veritabanında birlikte kullan. ZIP ya da HTML yüklemek tek başına sunucunun kurallarını güncellemez.
+
+Özel profil ve alt koleksiyonlar hesap sahibine aittir. Kişiler → Defterime kimler erişebilir? bölümünde diğer kişinin hesap kodunu girerek okuma izni ver. Karşılıklı erişim için iki kullanıcı da ayrı ayrı izin verir. Yetkili kişi ücret özetini, okuyucu kodlarını, gün ve ödeme belgelerini, içlerindeki not ve konumları okuyabilir. Ayrı fotoğraf, kart ve borç koleksiyonları sahibine özeldir. İzni kaldırmak sonraki sunucu okumalarını engeller. Önceden alınan kopyalar alıcıda kalabilir. Mutabakat ve yoklama bağlantılarını elinde bulunduranlar ilgili tek belgeye erişebilir.
+
+Yayından sonra iki hesapla izin verme, kaldırma ve özel belgelerin erişim reddini kontrol et. Cihaz PIN’i ve sunucudaki hesap izni ayrı korumalardır.
 
 **PIN.** Yeni kasalar dört hanelidir. Önceki altı haneli PIN mevcut özetiyle doğrulanır. Aynı hesabı kullanan cihazları yeni sürüme güncelledikten sonra yeni PIN belirleyin. Beş yanlış PIN girişinden sonra bu tarayıcıdaki ilgili hesap 30 saniye bekler. Sonraki hatalarda süre en çok beş dakikaya çıkar. Başarılı PIN girişi sayacı temizler.
 
 **Biyometri.** Önce PIN ile girip Ayarlar → PIN kilidi bölümünde kayıt yap. Eski sürümde saklanan hesap kimliğinden bağımsız cihaz anahtarı yeniden kayıt gerektirir. Yeni kayıt her hesap için ayrı tutulur. Tarayıcı, cihaz onayının imzasını, tek kullanımlık istek değerini ve site adresini doğrular. Firestore erişim izinleri Firebase tarafından uygulanır.
-
-**Paylaşılan kayıtlar.** Paketteki Firestore kurallarında oturum açmış kullanıcılar `kullanicilar` ağacını okuyabilir. Bu iki kişinin aynı projeyi kullanmasında görünürlüğü etkiler. Canlı projedeki yayınlanmış kurallar ayrı bir ortamdır.
-
-## Kaynak sürümün Firebase kurulum notları
-
-# 0.1.6.2 — Hesabım (kişisel hesap kartı) kuralları
-
-## ZORUNLU, bir kereye mahsus
-Hesabım kartı dört yeni koleksiyon kullanır: `hesapNo`, `cuzdan`, `cuzdanHarcama`, `transferler`.
-Kurallar eklenmezse kartta şu uyarı görünür: *"Hesabım için Firebase kuralları eklenmeli"*; uygulamanın geri kalanı etkilenmez.
-
-1. Firebase Console → Firestore Database → **Rules**.
-2. Bu depodaki `firestore.rules` dosyasından **`HESABIM`** başlıklı dört bloğu (`hesapNo`, `cuzdan`, `cuzdanHarcama`, `transferler`)
-   mevcut kuralın içine, `yoklama` bloğunun altına yapıştır. Mevcut hiçbir satırı değiştirme.
-3. **Rules Playground ile yayınlamadan önce dene** (iki ayrı kullanıcıyla: A ve B):
-   - A: `create /hesapNo/12345678 {uid: A, ad: 'Ahmet Y.'}` → izin. Aynı belgeye ikinci `create`/`update` → ret. B, `{uid: A}` yazarsa → ret.
-   - A: `create /cuzdan/A {hesapNo: '12345678'}` → izin. B, `get /cuzdan/A` → **ret**.
-   - A: `create /cuzdanHarcama/x {uid: A, tutar: 100, ...}` → izin. B okuması → **ret**.
-   - A: `create /transferler/t {gonderenUid: A, aliciUid: B, gonderenNo, aliciNo, gonderenAd, aliciAd (kayıt defterindekiyle AYNI), tutar: 100, durum: 'tamam'}` → izin.
-     Adlardan biri farklıysa, `aliciUid == gonderenUid` ise, `durum != 'tamam'` ise → **ret**.
-   - Üçüncü kişi C: `get /transferler/t` → **ret**. A okuması → izin. B okuması → izin.
-   - B: `update /transferler/t {durum: 'itiraz', itirazNot: '', itirazZaman: request.time}` → izin. İkinci kez → **ret**. A'nın güncellemesi → **ret**. `delete` → **ret**.
-4. **Yayınla**. Sonra iki gerçek hesapla (kendi hesabın + bir arkadaşının) hesap aç, para gönder, dekont al, itiraz et.
-
-## Not
-Bu kartın verileri `kullanicilar` altında DEĞİL, ayrı koleksiyonlarda ve **sahibine özel** kurallarla tutulur; "giriş yapan herkes okur" kuralından etkilenmez.
-Soyad kısaltılır ("Evren K."); bir numarayı bilen yalnızca bu kısaltılmış adı görür.
-
----
-
-# 0.1.6.1 — Patron yoklama kuralı + açık okuma uyarısı
-
-## 1) Patron yoklama bağlantısının çalışması için (ZORUNLU, bir kereye mahsus)
-Yoklama özelliği yeni bir koleksiyon (`yoklama`) kullanır. Firebase kuralına bu blok eklenmezse gün penceresindeki
-"📲 Patrona yoklama linki gönder" düğmesi şu uyarıyı verir: *"Yoklama için Firebase kuralına 'yoklama' bloğu eklenmeli"*.
-Uygulamanın geri kalanı etkilenmez.
-
-1. Firebase Console → Firestore Database → **Rules**.
-2. Bu depodaki `firestore.rules` dosyasındaki **`YOKLAMA`** bloğunu (`match /yoklama/{anahtar} { ... }`), mevcut kuralın
-   içine, `mutabakat` bloğunun hemen altına yapıştır. Mevcut hiçbir satırı silme/değiştirme.
-3. **Rules Playground** ile dene (Yayınlamadan önce):
-   - Girişsiz `get /yoklama/ornek` → izin verilmeli. Girişsiz `list /yoklama` → reddedilmeli.
-   - Giriş yapmış, `sahipId` kendi uid'in ve `patronCevap:false` olan bir belge `create` → izin.
-   - Girişsiz, cevapsız belgeye `update` (`patronCevap:true, patronDurum:'tam', patronAd:'Ali Veli', patronNot:'', patronTarih:request.time`) → izin.
-   - Aynı belgeye ikinci `update` → reddedilmeli. Cevap verilmiş belgeye işçi `update`/`delete` → reddedilmeli.
-4. **Yayınla**. Sonra uygulamadan bir günü açıp düğmeyi dene.
-
-## 2) UYARI: şu anki kural, puantaj dışındaki verileri de herkese açıyor
-`firestore.rules` içindeki şu satırlar (`match /{altKoleksiyon=**} { allow read: if request.auth != null; ... }`),
-**giriş yapmış herhangi birinin** (kayıt olmak yeterli) her kullanıcının **tüm alt koleksiyonlarını** okumasına izin veriyor:
-girdiler ve odemeler (bilerek açık — "Herkes" ekranı bunları gösteriyor), ama aynı zamanda masraflar, borçlar, kartlar,
-fiş/fotoğraflar ve ileride eklenecek cüzdan gibi **özel** koleksiyonlar. (PIN kasası ayrı ve korumalı; o etkilenmiyor.)
-Uygulama başka kişi için yalnızca `kullanicilar` (profil/ayarlar), `girdiler` ve `odemeler` okuyor (kod incelemesi).
-
-**ÖNERİ (uygulanmadı — önce Rules Playground'da dene):** `kullanicilar` bloğunu şöyle daralt:
-
-```
-match /kullanicilar/{kullaniciId} {
-  allow read: if request.auth != null;                              // profil/ayarlar: "Herkes" ekranı okuyor
-  allow write: if request.auth != null && request.auth.uid == kullaniciId;
-
-  match /girdiler/{g}  { allow read: if request.auth != null;
-                         allow write: if request.auth != null && request.auth.uid == kullaniciId; }
-  match /odemeler/{o}  { allow read: if request.auth != null;
-                         allow write: if request.auth != null && request.auth.uid == kullaniciId; }
-
-  // Diğer HER ŞEY yalnızca sahibine
-  match /{altKoleksiyon=**} {
-    allow read, write: if request.auth != null && request.auth.uid == kullaniciId;
-  }
-}
-```
-Playground testi: başka bir kullanıcının `masraflar` okuması **reddedilmeli**; `girdiler` ve `odemeler` okuması **izin**; kendi tüm verine okuma/yazma **izin**.
-Bu değişiklik "Herkes" ekranını bozmamalı; yine de yayınladıktan sonra o ekranı ve kendi verini mutlaka aç-kontrol et.
-
----
-
-# Güvenlik sıkılaştırması — yayına çıkmadan önce yapman gerekenler
-
-Bu sürümde kodda düzelttiklerimin yanında, **Firebase konsolunda senin elinle**
-yapman gereken 2 adım var. İkisi de 5 dakikanı alır.
-
-## 1) Yeni firestore.rules'u yayınla (ZORUNLU, kritik)
-
-Eskiden herkes birbirinin **her şeyini** (borcunu, cüzdanını, kredi kartını,
-fişlerini) okuyabiliyordu. Artık sadece "girdiler" ve "odemeler" (Herkes
-ekranı için gereken) herkese açık, geri kalan her şey sadece sahibine özel.
-
-**Adımlar:**
-1. https://console.firebase.google.com → projenin → sol menü **Firestore Database**
-2. Üstteki sekmelerden **Rules**'a tıkla
-3. Oradaki metnin TAMAMINI sil
-4. Bu klasördeki **firestore.rules** dosyasının içeriğini olduğu gibi yapıştır
-5. Sağ üstten **Publish** (Yayınla) düğmesine bas
-
-⚠️ Yayınlamadan önce sağ üstteki **Rules Playground** (oynatma alanı) ile
-birkaç senaryo dene: kendi hesabınla okuma/yazma (izin vermeli), başka bir
-UID ile "borclar" okumaya çalışma (reddetmeli). Yanlış giden bir şey olursa
-düzeltmeden yayınlama.
 
 ## 2) Firebase App Check ekle (ÖNERİLİR, zorunlu değil)
 

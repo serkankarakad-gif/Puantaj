@@ -4510,9 +4510,9 @@ main>section:not(.gizli){animation:pd-page-in .23s ease-out both}
  main{padding:22px 25px 120px}
  #goruntu-ana:not(.gizli){display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:14px;align-items:start}
  #goruntu-ana>*{grid-column:1/-1;margin-bottom:0}
- #goruntu-ana #kart-serit{grid-column:1;grid-row:2/5}#goruntu-ana #kart-noktalar{grid-column:1;grid-row:5}
+ #goruntu-ana #kart-serit{grid-column:1;grid-row:2/5}#goruntu-ana #kart-noktalar{grid-column:1;grid-row:4}
  #goruntu-ana .pd-actions{grid-column:2;grid-row:2;margin:0}
- #goruntu-ana .pd-week{grid-column:2;grid-row:4}
+ #goruntu-ana .pd-week{grid-column:2;grid-row:3/6}
  #goruntu-ana .pd-week .hs-gun .gn{font-size:16px}
  #goruntu-ana #bugun-kazanc-kart{grid-column:1}
  #goruntu-ana #pd49-ana-ac{grid-column:1/-1;margin:0}
@@ -4837,10 +4837,21 @@ body.pd-menu-open #pd-menu-kenar,body:has(#hava-tam-ekran:not(.gizli)) #pd-menu-
 @media print{#weatherGlassCanvas{display:none!important}}
 @media(min-width:720px){
   #goruntu-ana .selam-blok{grid-column:1/-1;grid-row:1}
-  #goruntu-ana .saha-hafta{grid-column:1/-1;grid-row:2}
-  #goruntu-ana #kart-serit{grid-column:1;grid-row:3/5}
-  #goruntu-ana #kart-noktalar{grid-column:1;grid-row:5}
-  #goruntu-ana .pd-actions{grid-column:2;grid-row:3}
+  #goruntu-ana #hafta-kazanc{grid-column:1;grid-row:5}
+  #goruntu-ana #kart-serit{grid-column:1;grid-row:2/4}
+  #goruntu-ana #kart-noktalar{grid-column:1;grid-row:4}
+  #goruntu-ana .pd-actions{grid-column:2;grid-row:2}
 }
 
 #hava-konum,#hava-anlik{overflow-wrap:anywhere;white-space:normal}
+
+#hafta-kazanc{min-width:0}
+#hafta-kazanc summary{cursor:pointer;gap:6px;list-style:none}
+#hafta-kazanc summary::-webkit-details-marker{display:none}
+#hafta-kazanc[open] summary>span:last-child{transform:rotate(180deg)}
+#ana-haftalik-baslik{font-size:14px}
+#ana-haftalik-tutar{margin-left:auto;overflow-wrap:anywhere}
+#hafta-dokumu{font-size:13px}
+#hafta-dokumu button,#ekip-izinler button{width:100%;min-height:44px;text-align:left;color:var(--metin);background:var(--kart);border-bottom:1px solid var(--cizgi);padding:8px 12px;overflow-wrap:anywhere;line-height:1.5}
+#goruntu-kisiler details{margin-bottom:14px;font-size:14px;line-height:1.6}
+#ekip-kod{display:block;width:100%;margin:8px 0}

@@ -1,6 +1,6 @@
 # Puantaj Defterim
 
-**Sürüm 0.1.6.18** · Telefon ve masaüstü tarayıcıda çalışan şantiye puantaj defteri.
+**Sürüm 0.1.6.19** · Telefon ve masaüstü tarayıcıda çalışan şantiye puantaj defteri.
 
 ## Puantajı kullanma
 
@@ -45,7 +45,7 @@ Aylık çizelgede **PDF** ile tüm ayı veya yarım ayı yazdırabilirsin. PDF p
 
 ## Kilit ve veri erişimi
 
-PIN bu cihazdaki uygulama kilididir. Firestore erişimini Firebase Authentication ile projede yayınlanmış kurallar belirler. Paketteki kurallar, oturum açmış kullanıcıların diğer kullanıcıların puantaj belgelerini okuyabilmesine izin verir.
+PIN bu cihazdaki uygulama kilididir. Firestore erişimini Firebase Authentication ile projede yayınlanmış kurallar belirler. Ekip erişimi için firestore.rules dosyasını yayınla ve Kişiler ekranında izin ver. Ayrıntılar GUVENLIK-KURULUM.md dosyasında.
 
 Biyometri kullandıysan bu sürümde PIN ile giriş yaptıktan sonra Ayarlar → PIN kilidi bölümünden cihazını hesabına yeniden tanıt. Kayıt, cihaz doğrulayıcısının desteklediği tarayıcılarda yapılabilir. Dokümanlar ve yapılandırma GUVENLIK-KURULUM.md dosyasındadır.
 

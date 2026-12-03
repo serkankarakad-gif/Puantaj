@@ -21,7 +21,7 @@
 <meta name="theme-color" content="#191c1e">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Puantaj Defterim — VIP Tam Sistem</title>
-<meta name="application-version" content="0.1.6.18">
+<meta name="application-version" content="0.1.6.19">
 
 <!-- ================= iOS / Safari "Ana ekrana ekle" desteği ================= -->
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -603,10 +603,6 @@
         <div class="alt" id="gunun-soz" style="margin-top:6px;color:var(--sari);font-style:italic"></div>
       </div>
 
-      <section class="saha-hafta" aria-labelledby="ana-haftalik-baslik">
-        <div><h2 id="ana-haftalik-baslik">Bu hafta kazandığın</h2><small id="ana-haftalik-tarih">Pazartesiden bugüne</small></div>
-        <strong id="ana-haftalik-tutar">—</strong>
-      </section>
       <div class="kart-serit" id="kart-serit">
       <div class="kart-yuva">
       <div class="banka-kart sirket" id="sirket-kart">
@@ -644,6 +640,13 @@
       </div>
       </div>
       <div class="kart-noktalar" id="kart-noktalar" aria-hidden="true"><span class="aktif"></span><span></span></div>
+      <details id="hafta-kazanc">
+        <summary class="saha-hafta">
+          <span><b id="ana-haftalik-baslik">Bu hafta kazandığın</b><small id="ana-haftalik-tarih">Pazartesiden bugüne</small></span>
+          <strong id="ana-haftalik-tutar">—</strong><span aria-hidden="true">⌄</span>
+        </summary>
+        <div id="hafta-dokumu"></div>
+      </details>
       <div class="pd-actions">
         <button class="btn btn-sari" id="btn-ana-bugun"><svg class="pd-icon" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18v15H3z M3 10h18 M7 3v5m10-5v5 M8 15l3 3 5-5"></path></svg><span>Gün işle</span></button>
         <button class="btn btn-cizgili" id="btn-ana-avans"><svg class="pd-icon" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h16v14H3z M3 6l13-3v3m0 6h5v4h-5z"></path></svg><span>Avans</span></button>
@@ -710,7 +713,7 @@
       <div class="vip-kart-ozet"><button type="button" id="kart-ozet-borc"><span>Toplam kart borcu</span><strong>—</strong></button><button type="button" id="kart-ozet-adet"><span>Kayıtlı kart sayısı</span><strong>—</strong></button></div>
       <div class="kart gizli" id="yenilik-kart" style="border-color:var(--sari)">
         <h2>Neler yeni?</h2>
-        <ul style="padding-left:18px;font-size:13.5px;line-height:1.85"><li>Haftalık kazanç, işlediğin günlerle birlikte güncellenir.</li><li>Ana ekranda üst hava özeti ve haftalık çizelge geri geldi. Yağmur damlaları daha seyrek akıyor.</li></ul>
+        <ul style="padding-left:18px;font-size:13.5px;line-height:1.85"><li>Hesap kartının altındaki haftalık tutara dokunarak günleri ve ücretleri inceleyebilirsin.</li><li>Kişiler bölümünden başka bir hesaba okuma izni verebilirsin.</li></ul>
         <button class="btn btn-cizgili" id="btn-yenilik-kapat">Süper, kapat</button>
       </div>
       <div class="kart gizli" id="ana-hedef-kart">
@@ -902,10 +905,10 @@
 <div class="kart pd55-panel" id="pd55-panel">
  <header class="pd55-head">
   <div class="pd55-sigil" aria-hidden="true">✦</div>
-  <div><div class="pd55-overline">PUANTAJ DEFTERİM · <span class="surum-otomatik">0.1.6.18</span></div><h2>Veri Kalkanı</h2><p>Güncellemeden önce kontrol et, yedeğini doğrula, riskleri gör.</p></div>
+  <div><div class="pd55-overline">PUANTAJ DEFTERİM · <span class="surum-otomatik">0.1.6.19</span></div><h2>Veri Kalkanı</h2><p>Güncellemeden önce kontrol et, yedeğini doğrula, riskleri gör.</p></div>
  </header>
  <div class="pd55-stats" id="pd55-stats" aria-live="polite">
-  <div><small>Uygulama</small><strong id="pd55-version">0.1.6.18</strong></div>
+  <div><small>Uygulama</small><strong id="pd55-version">0.1.6.19</strong></div>
   <div><small>Bağlantı</small><strong id="pd55-online">Kontrol edilmeli</strong></div>
   <div><small>JSON yedek</small><strong id="pd55-backup-age">Bilinmiyor</strong></div>
  </div>
@@ -939,7 +942,7 @@
 </div>
 
 <div class="kart pd54-denetim" id="pd54-denetim">
-  <div class="pd54-eyebrow">KALİTE MERKEZİ · <span class="surum-otomatik">0.1.6.18</span></div>
+  <div class="pd54-eyebrow">KALİTE MERKEZİ · <span class="surum-otomatik">0.1.6.19</span></div>
   <h2>Uygulama Sağlık Kontrolü</h2>
   <p>Arayüz, sürüm, bağlantı, PIN altyapısı, PDF kaynakları, yedekleme ve çevrimdışı hazırlığı için <strong>salt-okunur</strong> kontroller. Her kontrolün sonucu ayrı gösterilir; Firebase kayıtları yazılmaz veya silinmez.</p>
   <div class="pd54-aksiyonlar"><button type="button" class="btn btn-sari" id="pd54-denetle">Sistem kontrolünü başlat</button><button type="button" class="btn btn-cizgili" id="pd54-rapor" disabled>Raporu indir</button></div>
@@ -1040,7 +1043,7 @@
           <label for="odeme-not">Not (isteğe bağlı)</label>
           <input type="text" id="odeme-not" placeholder="Örn: Usta elden verdi">
           <small style="display:block;color:var(--yarim);font-size:12px;line-height:1.5;margin-top:6px">
-            👁️ <b>Bu kayıt "Kişiler" ekranında herkese görünür</b> — tutarı ve buraya yazdığın not dahil.
+            👁️ <b>Bu kayıt Kişiler bölümünde izin verdiğin hesaplara görünür</b> — tutarı ve buraya yazdığın not dahil.
             Kimseye göstermek istemediğin bir şey varsa nota yazma.
           </small>
         </div>
@@ -1364,7 +1367,17 @@
       <header class="pd-page-head"><div><span class="pd-overline">Ekip ve projeler</span><h2>Kayıtlı kişiler</h2></div><span class="pd-page-icon"><svg class="pd-icon" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0z M3 12h18m-9-9c-5 6-5 12 0 18 5-6 5-12 0-18z"></path></svg></span></header><div class="kart">
         <h2>Kayıtlı kişiler<button id="btn-kisiler-yenile" style="margin-left:auto;color:var(--sari);font-size:14px;font-family:Rubik;text-transform:none;font-weight:600">🔄 Yenile</button></h2>
         <p style="font-size:12.5px;color:var(--soluk);margin-bottom:12px;line-height:1.6">
-          Bu ekran <b>şeffaflık</b> üzerine kurulu: herkes herkesin puantajını <b>ve aldığı paraları</b> görebilir, ama kimse kimseninkine yazamaz. Yani senin aldığın avanslar da burada başkalarına görünür. Bir kişiye dokun, ayını incele.
+          Burada kendi defterini ve sana erişim veren kişilerin kayıtlarını görebilirsin.
+        </p>
+        <details><summary>Defterime kimler erişebilir?</summary>
+          <p>Hesap kodun <strong id="ekip-ben" style="user-select:text;overflow-wrap:anywhere"></strong></p>
+          <p>İzin verdiğin kişi ücretleri, puantaj ve ödemeleri, bunlara eklenen not ve konumları ve izin listesini görebilir.</p>
+          <label for="ekip-kod">İzin verilecek hesap kodu</label>
+          <input type="text" id="ekip-kod" maxlength="128" autocapitalize="off" autocomplete="off">
+          <button type="button" class="btn btn-cizgili" id="ekip-izin">Okuma izni ver</button>
+          <div id="ekip-izinler"></div>
+        </details>
+        <p id="ekip-durum" role="status">
         </p>
         <div class="alan" style="margin-bottom:10px">
           <input type="text" id="kisi-ara" placeholder="🔎 İsim ara...">

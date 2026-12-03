@@ -99,7 +99,8 @@ const $$ = s => document.querySelectorAll(s);
 
 /* AYLAR, GUNLER_KISA, GUNLER → sabitler.js'e taşındı */
 
-const paraFmt = n => new Intl.NumberFormat("tr-TR",{maximumFractionDigits:0}).format(n||0) + " ₺";
+const tamPara = new Intl.NumberFormat("tr-TR",{maximumFractionDigits:0});
+const paraFmt = n => tamPara.format(n||0) + " ₺";
 const pad = n => String(n).padStart(2,"0");
 /* Kullanıcı metnini (not, açıklama, isim, şantiye vb.) HTML'e basmadan önce
    kaçış (escape) et — başka birinin notu/ismi ekrana zararlı kod olarak
@@ -315,7 +316,7 @@ function basla(){
         if(m){
           const dBtn = document.querySelector('[data-goruntu="kisiler"]');
           if(dBtn) dBtn.click();
-          db.collection("kullanicilar").doc(m[1]).get()
+          kisiProfilRef(m[1]).get({source:"server"})
             .then(doc=> kisiSec(m[1], (doc.exists && (doc.data().ad||"").trim()) || "Kullanıcı"))
             .catch(()=>{});
         }
@@ -354,7 +355,7 @@ function basla(){
       if($("#pdf-gonderim").open) $("#pdf-gonderim").close();
       raporOnizlemeyiKapat(); gunFormu=null; modalTarih=null; modalKapat();
       aylikGirdiKimligi=""; aylikMasrafKimligi=""; haftaDonemi=""; haftalikMod=false;
-      tumVeriBirak();
+      tumVeriBirak(true);
       dinleyicileriKapat();
       acikUid=null;pinBekleyenUid=null;sifreOnayliUid=null;
       if(window.pinEkraniIptal) window.pinEkraniIptal();
@@ -461,7 +462,14 @@ function profilFotoSecildi(dosya){
 const kokRef = () => db.collection("kullanicilar").doc(kullanici.uid);
 
 function ayarlariDinle(){
+  const sahip=kullanici.uid;
+  let sonEkipOzeti="";
   dinleyiciAyar = kokRef().onSnapshot(doc=>{
+    if(sahip!==kullanici?.uid)return;
+    if(doc.exists){
+      const ozet=JSON.stringify(ekipUcretOzeti(doc.data()));
+      if(sonEkipOzeti!==ozet){sonEkipOzeti=ozet;ekipOzetiEsitle(sahip);}
+    }
     const d = doc.data() || {};
     ayarlar.temelYevmiye=Number(d.yevmiye)||0;
     ayarlar.yevmiyeZamlari=d.yevmiyeZamlari||{};
@@ -2045,9 +2053,11 @@ function yagmurKur(){
   const el=$("#weatherRainCanvas"),cam=$("#weatherGlassCanvas"),c=el.getContext("2d");
   let tur="",yogunluk=0,raf=0,once=0,zaman=10,w=0,h=0;
   let glCiz,parcalar=[],karResimleri,buz;
+  let yavasKare=0,cihazYavas=false;
+  const hafifCizim=()=>cihazYavas||document.documentElement.dataset.hafif==="1";
   function boyut(){
     w=innerWidth;h=innerHeight;
-    const oran=Math.min(devicePixelRatio||1,1.5);
+    const oran=Math.min(devicePixelRatio||1,hafifCizim()?1:1.5);
     el.width=Math.round(w*oran);el.height=Math.round(h*oran);
     c?.setTransform(oran,0,0,oran,0,0);
     buz=null;parcalar=[];
@@ -2080,7 +2090,7 @@ function yagmurKur(){
   function ikiBoyut(dt){
     if(!c)return;
     c.clearRect(0,0,w,h);
-    const hafif=hareketTercihi.matches||document.documentElement.dataset.hafif==="1";
+    const hafif=hareketTercihi.matches||hafifCizim();
     const kapasite=Math.max(15,Math.min(hafif?43:105,w*h/4600));
     const sayi=Math.round(kapasite*(.55+.45*yogunluk)*(tur==="kar"?1:.32));
     if(tur==="kar"){
@@ -2113,14 +2123,19 @@ function yagmurKur(){
   function ciz(t){
     raf=0;if(!tur||document.hidden)return;
     if(w!==innerWidth||h!==innerHeight)boyut();
-    const aralik=hareketTercihi.matches?66:33;
+    const aralik=hareketTercihi.matches?65:hafifCizim()?48:32;
     if(!once||t-once>=aralik){
+      if(once&&!hafifCizim()){
+        yavasKare=t-once>aralik+35?yavasKare+1:Math.max(0,yavasKare-1);
+        if(yavasKare>=10){cihazYavas=true;boyut();}
+      }
       const dt=Math.min(.10,once?(t-once)/1000:1/30)*2.2;once=t;zaman+=dt;
-      if(tur==="yagmur"&&glCiz===undefined){
+      if(tur==="yagmur"&&!hafifCizim()&&glCiz===undefined){
         try{glCiz=camYagmurProgrami(cam);}catch{glCiz=null;}
       }
-      const glAktif=tur==="yagmur"&&!!glCiz;
-      cam.hidden=!glAktif;el.hidden=glAktif;
+      const glAktif=tur==="yagmur"&&!hafifCizim()&&!!glCiz;
+      if(cam.hidden===glAktif)cam.hidden=!glAktif;
+      if(el.hidden!==glAktif)el.hidden=glAktif;
       if(glAktif)glCiz(w,h,zaman,yogunluk);else ikiBoyut(dt);
     }
     raf=requestAnimationFrame(ciz);
@@ -2132,6 +2147,7 @@ function yagmurKur(){
     cancelAnimationFrame(raf);raf=0;el.hidden=true;cam.hidden=true;
     document.body.classList.toggle("is-raining",tur==="yagmur");
     document.body.classList.toggle("is-snowing",tur==="kar");
+    if(!tur){el.width=cam.width=1;el.height=cam.height=1;w=h=0;buz=null;}
     if(tur&&!document.hidden)raf=requestAnimationFrame(ciz);
   }
   cam.addEventListener("webglcontextlost",e=>{e.preventDefault();glCiz=null;});
@@ -4478,11 +4494,72 @@ async function ekipOzetYukle(){
 }
 
 /* ---------- Herkes sayfası (salt okunur) ---------- */
+/* Ekip üyelerine yalnızca ücret hesabında gereken profil alanları sunulur. */
+function ekipUcretOzeti(d){
+  const o={ad:d.ad||kullanici.displayName||"Kullanıcı",yevmiyeZamlari:d.yevmiyeZamlari||{}};
+  for(const alan of ["yevmiye","mesaiUcret","ekGunluk","saatUcret","geceZam","parcaFiyat"])o[alan]=Number(d[alan])||0;
+  o.santiyeler=(d.santiyeler||[]).map(s=>({id:s.id||"",yevmiye:Number(s.yevmiye)||0,mesaiUcret:Number(s.mesaiUcret)||0}));
+  return o;
+}
+function kisiProfilRef(uid){
+  return uid===kullanici.uid?kokRef():db.collection("ekipPaylasimi").doc(uid);
+}
+async function izinliKisiler(){
+  const uid=kullanici.uid;
+  const kendi=await kokRef().get();
+  const diger=await db.collection("ekipPaylasimi").where("okuyucular","array-contains",uid).get({source:"server"});
+  if(kullanici?.uid!==uid)return [];
+  return [kendi,...diger.docs.filter(d=>d.id!==uid)];
+}
+async function paylasimDegistir(hedef,ekle){
+  const uid=kullanici.uid;
+  if(!/^[A-Za-z0-9_-]{1,128}$/.test(hedef)||hedef===uid){toast("Diğer kişinin hesap kodunu gir.");return;}
+  if(ekle&&!confirm(hedef+" hesabı ücretlerini, puantaj ve ödeme kayıtlarını, bu kayıtlardaki not ve konumları okuyabilecek. İzin veriyor musun?"))return;
+  const ref=db.collection("ekipPaylasimi").doc(uid),profil=kokRef();
+  try{
+    await db.runTransaction(async tx=>{
+      const mevcut=await tx.get(ref),sahip=await tx.get(profil);
+      if(kullanici?.uid!==uid)throw Error("Oturum değişti.");
+      const liste=new Set(mevcut.data()?.okuyucular||[]);
+      if(ekle)liste.add(hedef);else liste.delete(hedef);
+      if(liste.size)tx.set(ref,{...ekipUcretOzeti(sahip.data()||{}),okuyucular:[...liste]});
+      else tx.delete(ref);
+    });
+    if(kullanici?.uid===uid){$("#ekip-kod").value="";kisilerYukle();}
+  }catch(e){hataGoster(e);}
+}
+async function ekipOzetiEsitle(uid){
+  const ref=db.collection("ekipPaylasimi").doc(uid);
+  try{
+    const mevcut=await ref.get({source:"server"});
+    if(!mevcut.exists||kullanici?.uid!==uid)return;
+    const profil=kokRef();
+    await db.runTransaction(async tx=>{
+      const erisim=await tx.get(ref),sahip=await tx.get(profil);
+      if(!erisim.exists||!sahip.exists||kullanici?.uid!==uid)return;
+      const o=ekipUcretOzeti(sahip.data());
+      if(JSON.stringify(o)!==JSON.stringify(ekipUcretOzeti(erisim.data())))tx.update(ref,o);
+    });
+  }catch(e){if(kullanici?.uid===uid)$("#ekip-durum").textContent="Paylaşılan ücret bilgileri eşitlenemedi.";}
+}
+
 async function kisilerYukle(){
+  const uid=kullanici.uid;
+  seciliKisi=null;liderOnbellek=null;$("#lider-liste").replaceChildren();
+  $("#kisi-detay").classList.add("gizli");
+  $("#ekip-ben").textContent=uid;$("#ekip-izinler").replaceChildren();
+  $("#ekip-izin").onclick=()=>paylasimDegistir($("#ekip-kod").value.trim(),true);
   const kap = $("#kisiler-liste");
   kap.innerHTML = '<div class="bos-mesaj" style="width:100%">Yükleniyor...</div>';
   try{
-    const qs = await db.collection("kullanicilar").get();
+    const [qs,izin]=await Promise.all([izinliKisiler(),db.collection("ekipPaylasimi").doc(uid).get({source:"server"})]);
+    if(kullanici?.uid!==uid)return;
+    for(const hedef of izin.data()?.okuyucular||[]){
+      const b=document.createElement("button");b.type="button";
+      b.textContent=hedef+" · İzni kaldır";
+      b.onclick=()=>paylasimDegistir(hedef,false);
+      $("#ekip-izinler").append(b);
+    }
     kap.innerHTML = "";
     let sayi = 0;
     qs.forEach(doc=>{
@@ -4506,14 +4583,16 @@ async function kisilerYukle(){
 }
 
 async function kisiSec(uid, ad){
-  seciliKisi = {uid, ad};
+  const secim=seciliKisi={uid,ad};
+  for(const id of ["kisi-ozet","kisi-gunler","kisi-odemeler","kisi-kiyas"])$("#"+id).replaceChildren();
   try{ history.replaceState(null, "", "#kisi="+uid); }catch(e){}
   $("#kisi-baslik").firstChild.textContent = "👤 " + ad + " ";
   $("#kisi-detay").classList.remove("gizli");
   try{
-    const doc = await db.collection("kullanicilar").doc(uid).get();
+    const doc=await kisiProfilRef(uid).get({source:"server"});
+    if(secim!==seciliKisi)return;
     kisiAyarlar = doc.data()||{};
-  }catch(e){ kisiAyarlar = {}; }
+  }catch(e){if(seciliKisi===secim){seciliKisi=null;kisiAyarlar=null;$("#kisi-detay").classList.add("gizli");hataGoster(e);}return;}
   kisiVeriYukle();
 }
 
@@ -4576,23 +4655,14 @@ async function kisiVeriYukle(){
   $("#kisi-ozet").innerHTML = '<div class="bos-mesaj" style="grid-column:1/-1">Yükleniyor...</div>';
   iskeletGoster($("#kisi-gunler"), 4);
   try{
-    /* 0.0.5.1: Başkasının ÖDEMELERİ artık güvenlik kurallarıyla kapalı
-       (avans tutarları ve notları kişisel bilgi). Kendi profiline
-       bakıyorsan okunuyor, başkasınınkinde izin reddi geliyor.
-       Bu yüzden ödeme okuması Promise.all'dan ÇIKARILDI: eskiden tek bir
-       izin reddi tüm kişi detayını çökertiyordu — puantaj bile
-       görünmüyordu. Artık ayrı ve hata toleranslı. */
-    /* Ödemeler bilinçli olarak herkese açık (uygulama sahibinin kararı).
-       Yine de okuma AYRI tutuluyor ve hata toleranslı: eskiden girdiler ve
-       ödemeler tek Promise.all içindeydi ve ödeme okumasında herhangi bir
-       sorun (izin, ağ, kota) çıkarsa TÜM kişi detayı çöküyor, puantaj bile
-       görünmüyordu. Artık ödeme okunamasa da puantaj görünmeye devam eder. */
+    const secim=seciliKisi;
     const kendisiMi = seciliKisi.uid === kullanici.uid;
     const gSnap = await ref.collection("girdiler")
         .where(firebase.firestore.FieldPath.documentId(), ">=", bas)
-        .where(firebase.firestore.FieldPath.documentId(), "<=", son).get();
+        .where(firebase.firestore.FieldPath.documentId(), "<=", son).get({source:"server"});
     let oSnap = null;
-    try{ oSnap = await ref.collection("odemeler").get(); }catch(e){ oSnap = null; }
+    try{ oSnap = await ref.collection("odemeler").get({source:"server"}); }catch(e){ oSnap = null; }
+    if(seciliKisi!==secim)return;
     let gun=0, mesai=0, mesaiYevT=0, hak=0;
     const gunUl = $("#kisi-gunler"); gunUl.innerHTML = "";
     const kayitlar = [];
@@ -4711,20 +4781,22 @@ async function liderYukle(zorla){
   try{
     const bas = aktifYil+"-"+pad(aktifAy+1)+"-01";
     const son = aktifYil+"-"+pad(aktifAy+1)+"-31";
-    const kSnap = await db.collection("kullanicilar").limit(25).get();
+    const uid=kullanici.uid;
+    const kSnap=(await izinliKisiler()).slice(0,25);
     const kisiler = [];
     kSnap.forEach(d=> kisiler.push({uid:d.id, ad:(d.data().ad||"").trim()||"İsimsiz"}));
     const sonuclar = await Promise.all(kisiler.map(async k=>{
       try{
         const qs = await db.collection("kullanicilar").doc(k.uid).collection("girdiler")
           .where(firebase.firestore.FieldPath.documentId(), ">=", bas)
-          .where(firebase.firestore.FieldPath.documentId(), "<=", son).get();
+          .where(firebase.firestore.FieldPath.documentId(), "<=", son).get({source:"server"});
         let gun=0, mesai=0;
         qs.forEach(doc=>{ const v=doc.data(); gun+=girdiGun(v); mesai+=Number(v.mesai)||0; });
         return {...k, gun, mesai};
       }catch(e){ return {...k, gun:0, mesai:0}; }
     }));
     sonuclar.sort((a,b)=> b.gun - a.gun || b.mesai - a.mesai);
+    if(kullanici?.uid!==uid)return;
     liderOnbellek = {anahtar, zaman: Date.now(), sonuclar};
     liderCiz(sonuclar);
   }catch(e){ ul.innerHTML=""; hataGoster(e); }
@@ -4937,6 +5009,7 @@ function hafifModOtomatikMi(){
        gayet akıcı çalışan cihazlarda bile hafif modu sessizce açıyordu —
        kullanıcı bu yüzden animasyonların hiç olmadığını sanıyordu.
        Eşikler gerçekten düşük donanımı yakalayacak şekilde daraltıldı. */
+    if(ram<=4 && cekirdek<=4)return true;
     if(typeof ram === "number" && ram <= 2) return true;
     if(typeof cekirdek === "number" && cekirdek <= 2) return true;
   }catch(e){}
@@ -6823,9 +6896,17 @@ async function tumOdemeleriGetir(){
    aksi halde önbellek boşken üretilen PDF, alınan avansları hiç göstermeden çıkardı. */
 async function tumOdemeOnbellegiHazirla(){
   if(tumOdemelerQS) return;
-  try{ tumOdemelerQS = await kokRef().collection("odemeler").get(); }catch(e){}
+  const uid=kullanici?.uid;
+  try{ const qs=await kokRef().collection("odemeler").get();if(kullanici?.uid===uid&&!tumOdemelerQS)tumOdemelerQS=qs; }catch(e){}
 }
-function tumVeriBirak(){
+function tumVeriBirak(oturumKapandi=false){
+  ++anaNesli;haftaninKayitlari.clear();$("#hafta-kazanc").open=false;
+  $("#hafta-serit").replaceChildren();$("#hafta-dokumu").replaceChildren();
+  if(oturumKapandi){
+    seciliKisi=null;kisiAyarlar=null;liderOnbellek=null;
+    for(const id of ["kisi-odemeler","kisi-kiyas","kisiler-liste","kisi-ozet","kisi-gunler","lider-liste","ekip-izinler","ekip-ben","ekip-durum"])$("#"+id).replaceChildren();
+    $("#ekip-kod").value="";$("#kisi-detay").classList.add("gizli");
+  }
   $("#ana-haftalik-tutar").textContent="—";
   $("#ana-haftalik-tarih").textContent="Pazartesiden bugüne";
   if(dinleyiciTumG){ dinleyiciTumG(); dinleyiciTumG = null; }
@@ -6839,7 +6920,44 @@ function tumVeriBirak(){
 }
 
 /* ---------- Ana ekran: şirket hesap kartı ---------- */
+/* Çizelge ve tutar ay gezgininden bağımsız olarak aynı tarihleri okur. */
+let haftaninKayitlari = new Map();
+const haftaPara = new Intl.NumberFormat("tr-TR",{maximumFractionDigits:2});
+function haftaKazanciniCiz(kayitlar,baslangic,bugun){
+  haftaninKayitlari=kayitlar;
+  const ayrinti=$("#hafta-dokumu");
+  ayrinti.replaceChildren();
+  let kurus=0;
+  const para=n=>haftaPara.format(n)+" ₺";
+  for(const [id,v] of [...kayitlar].sort(([a],[b])=>a.localeCompare(b))){
+    if(id>bugun)continue;
+    const d=girdiDokum(v);
+    if(!d || !Number.isFinite(d.toplam) || d.toplam===0)continue;
+    kurus+=Math.round(d.toplam*100);
+    if(gizliMod)continue;
+    const tarih=new Date(id+"T12:00:00").toLocaleDateString("tr-TR",{day:"numeric",month:"long"});
+    const parcalar=[
+      [v.durum==="tam"?"Tam gün":v.durum==="yarim"?"Yarım gün":"Saatlik",d.yevmiyeKazanc],
+      ["Artı",d.artiKazanc],["Mesai",d.mesaiKazanc],["Gece",d.geceKazanc],
+      ["Yol / yemek",d.ekKazanc],["Parça",d.parcaKazanc]
+    ].filter(([,n])=>n).map(([ad,n])=>ad+" "+para(n));
+    if(Number(v.zamOrani))parcalar.push("%"+haftaPara.format(v.zamOrani*100)+" gün zammı dahil");
+    if(v.santiye)parcalar.push(v.santiye);
+    const satir=document.createElement("button");
+    satir.type="button";satir.textContent=tarih+" · "+parcalar.join(" · ");
+    satir.onclick=()=>$("#hafta-serit").querySelector('[data-tarih="'+id+'"]')?.click();
+    ayrinti.append(satir);
+  }
+  if(!ayrinti.childElementCount)ayrinti.textContent=gizliMod?"Tutarlar gizli":"Bu hafta henüz kazanç yok.";
+  const kisa=id=>new Date(id+"T12:00:00").toLocaleDateString("tr-TR",{day:"numeric",month:"short"});
+  $("#ana-haftalik-tarih").textContent=kisa(baslangic)+" – "+kisa(bugun);
+  $("#ana-haftalik-tutar").textContent=gizliMod?"••••":para(kurus/100);
+  anaHaftaCiz();
+}
+
+let anaNesli=0;
 async function anaYukle(){
+  const nesil=++anaNesli;
   const uid=kullanici?.uid;
   if(!uid)return;
   try{
@@ -6853,7 +6971,7 @@ async function anaYukle(){
       gSnap = tumGirdilerQS || r[0];
       oSnap = tumOdemelerQS || r[1];
     }
-    if(kullanici?.uid!==uid)return;
+    if(kullanici?.uid!==uid||nesil!==anaNesli)return;
     let hakedis=0, alinan=0;
     const hareketler = [];
     const aylikHak = {}, aylikAlinan = {};
@@ -6866,7 +6984,11 @@ async function anaYukle(){
     /* Haftalık özet: bu haftanın Pazartesi'sinden bugüne */
     const pzt = new Date(simdi); pzt.setDate(simdi.getDate() - ((simdi.getDay()+6)%7));
     const pztId = tarihId(pzt), bugunId2 = tarihId(simdi);
-    let haftaGun = 0, haftaHak = 0, haftaMesai = 0, haftaMesaiYev = 0;
+    const hafta=new Map(),gunler=new Set();
+    for(let i=0;i<7;i++){
+      const tarih=new Date(pzt);tarih.setDate(pzt.getDate()+i);
+      gunler.add(tarihId(tarih));
+    }
     /* Dün hatırlatıcısı için son 7 günün kimlikleri */
     const sonYediGun = [];
     for(let i2=1; i2<=7; i2++){
@@ -6885,15 +7007,7 @@ async function anaYukle(){
         buAyGun += girdiGun(v);
         buAyMesai += Number(v.mesai)||0;
       }
-      if(doc.id >= pztId && doc.id <= bugunId2){
-        haftaGun += girdiGun(v);
-        haftaHak += k;
-        /* Hafta kutusu da yeni mesai alanını okumalı; eskiden yalnızca
-           saat alanına bakıyordu ve yeni kayıtlarda "0s" gösteriyordu
-           (alt özet 0,5 yevmiye derken). */
-        haftaMesai += mesaiSaatMik(v);
-        haftaMesaiYev += mesaiYevMik(v);
-      }
+      if(gunler.has(doc.id))hafta.set(doc.id,v);
       if(sonYediGun.indexOf(doc.id) > -1) islenenSon7.push(doc.id);
       if(doc.id === bugunId2){ bugunIsli = true; }
       gunToplam += girdiGun(v);
@@ -6911,9 +7025,7 @@ async function anaYukle(){
       alinan += Number(v.tutar)||0;
       { const ay7 = odemeAyi(v); if(ay7) aylikAlinan[ay7] = (aylikAlinan[ay7]||0) + (Number(v.tutar)||0); if(ay7===buAyOnEk) hareketler.push({tarih:v.tarih, tutar:Number(v.tutar)||0, tip:"-", baslik:odemeTurEtiket(v.tur)+" aldın"+(v.not?" · "+v.not:"")}); }
     });
-    const tarihKisa={day:"numeric",month:"short"};
-    $("#ana-haftalik-tarih").textContent=pzt.toLocaleDateString("tr-TR",tarihKisa)+" – "+simdi.toLocaleDateString("tr-TR",tarihKisa);
-    $("#ana-haftalik-tutar").textContent=gizliMod?"••••":paraFmt(haftaHak);
+    haftaKazanciniCiz(hafta,pztId,bugunId2);
     sirketOzet = {hakedis, alinan};
     asistanVeri = {buAyHak, buAyGun, buAyMesai};
     hedefCiz({hakedis: buAyHak}, "ana-hedef-kart", "ana-hedef-icerik");
@@ -7405,9 +7517,9 @@ function anaHaftaCiz(){
   for(let i=0;i<7;i++){
     const d = new Date(pzt); d.setDate(pzt.getDate()+i);
     const id = tarihId(d);
-    const v = girdiler[id];
+    const v = haftaninKayitlari.get(id);
     const el = document.createElement("button");
-    el.className = "hs-gun";
+    el.className = "hs-gun";el.dataset.tarih=id;
     if(d.getDay()===0) el.classList.add("pzr");
     if(id===bugunId) el.classList.add("bugun");
     let isaret = "";
@@ -13798,7 +13910,7 @@ document.addEventListener("DOMContentLoaded", ()=>{
   try{ gizliMod = localStorage.getItem("gizli")==="1"; }catch(e){}
   $("#btn-goz").addEventListener("click", ()=>{
     gizliMod = !gizliMod;
-    if(gizliMod)$("#ana-haftalik-tutar").textContent="••••";
+    if(gizliMod){$("#ana-haftalik-tutar").textContent="••••";$("#hafta-dokumu").replaceChildren();}
     try{ localStorage.setItem("gizli", gizliMod?"1":"0"); }catch(e){}
     anaYukle();kartCiz();kartFormCiz();
     toast(gizliMod ? "Bakiyeler gizlendi 🙈" : "Bakiyeler görünür 👁️");
@@ -14743,14 +14855,7 @@ async function taniCalistir(){
       /* DÜZELTME: "__" ile başlayan doküman kimlikleri Firestore'da REZERVE.
          Bu yüzden test, kural denemesine hiç ulaşamadan biçim hatası veriyordu. */
       await taniSureli(db.collection("kullanicilar").doc("tanitest0000000000").get(), 8);
-      /* Bu BEKLENEN davranış (0.1.2.0'da düzeltildi).
-         "Herkes" ekranı başkalarının adını ve ücret ayarlarını okuyabilmeli,
-         bu yüzden `kullanicilar/{id}` okuması giriş yapmış herkese açık.
-         Kritik olan YAZMA — o yalnızca belgenin sahibinde.
-         Eskiden bu satır "kuralları gözden geçir" diye uyarı veriyordu ve
-         tanı raporunu okuyan kişi olmayan bir açık sanıyordu. */
-      taniYaz("uyari","Güvenlik kuralları",
-        "Paket kuralları giriş yapan diğer hesapların alt koleksiyonları da okuyabilmesine izin veriyor; gerçek projedeki kuralları ayrıca denetle.");
+      taniYaz("uyari","Güvenlik kuralları","Özel hesap kontrolü başarısız. Firestore kurallarını yayınla.");
     }catch(e){
       taniYaz(String(e.code||"").includes("permission")?"ok":"bilgi","Güvenlik kuralları",
         String(e.code||"").includes("permission")?"başkasının verisi korunuyor ✓":"kontrol edilemedi: "+e.message);

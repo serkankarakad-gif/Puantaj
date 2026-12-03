@@ -16,15 +16,32 @@ service cloud.firestore {
         && request.resource.data.iterations <= 1000000;
     }
 
-    // HERKES (giriş yapmış) OKUYABİLİR — herkes birbirinin puantajını görebilir
-    // ama herkes SADECE KENDİ verisine yazabilir
-    match /kullanicilar/{kullaniciId} {
-      allow read: if request.auth != null;
-      allow write: if request.auth != null && request.auth.uid == kullaniciId;
-
+    function sahibi(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+    function okuyucu(uid) {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/ekipPaylasimi/$(uid))
+        && request.auth.uid in get(/databases/$(database)/documents/ekipPaylasimi/$(uid)).data.okuyucular;
+    }
+    match /ekipPaylasimi/{uid} {
+      allow get: if sahibi(uid) || (request.auth != null && request.auth.uid in resource.data.okuyucular);
+      allow list: if request.auth != null && request.auth.uid in resource.data.okuyucular;
+      allow create, update: if sahibi(uid)
+        && request.resource.data.keys().hasOnly(['okuyucular','ad','yevmiye','yevmiyeZamlari','mesaiUcret','ekGunluk','saatUcret','geceZam','parcaFiyat','santiyeler'])
+        && request.resource.data.okuyucular is list;
+      allow delete: if sahibi(uid);
+    }
+    match /kullanicilar/{uid} {
+      allow read, write: if sahibi(uid);
       match /{altKoleksiyon=**} {
-        allow read: if request.auth != null;
-        allow write: if request.auth != null && request.auth.uid == kullaniciId;
+        allow read, write: if sahibi(uid);
+      }
+      match /girdiler/{gun} {
+        allow read: if okuyucu(uid);
+      }
+      match /odemeler/{odeme} {
+        allow read: if okuyucu(uid);
       }
     }
 
@@ -45,12 +62,23 @@ service cloud.firestore {
 
       // Oluşturma: yalnızca giriş yapmış işçi, kendi kimliğiyle
       allow create: if request.auth != null
-                    && request.resource.data.sahipId == request.auth.uid;
+                    && request.resource.data.sahipId == request.auth.uid
+                    && request.resource.data.onay == false;
 
       // Güncelleme: işveren yalnızca onay alanlarını, YALNIZCA BİR KEZ.
       // Onay verildikten sonra iptal edilemez, adı değiştirilemez.
-      allow update: if (sadeceOnay() && resource.data.onay == false)
-                    || (request.auth != null && resource.data.sahipId == request.auth.uid);
+      allow update: if resource.data.onay == false && (
+        (sadeceOnay() && request.resource.data.onay == true
+          && request.resource.data.onayTarih == request.time
+          && request.resource.data.onaylayanAd is string
+          && request.resource.data.onaylayanAd.size() >= 1
+          && request.resource.data.onaylayanAd.size() <= 60
+          && request.resource.data.onaylayanNot is string
+          && request.resource.data.onaylayanNot.size() <= 200)
+        || (sahibi(resource.data.sahipId)
+          && request.resource.data.sahipId == resource.data.sahipId
+          && request.resource.data.onay == false)
+      );
 
       // Silme yalnızca sahibinde
       allow delete: if request.auth != null && resource.data.sahipId == request.auth.uid;

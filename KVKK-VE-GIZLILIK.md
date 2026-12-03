@@ -1,3 +1,11 @@
+## 0.1.6.19 erişim kurulumu
+
+Firebase Console → Firestore Database → Kurallar bölümünde bu paketin firestore.rules dosyasını yayınla. Kuralları ve aynı sürümün web dosyalarını kendi projenin ilgili veritabanında birlikte kullan. ZIP ya da HTML yüklemek tek başına sunucunun kurallarını güncellemez.
+
+Özel profil ve alt koleksiyonlar hesap sahibine aittir. Kişiler → Defterime kimler erişebilir? bölümünde diğer kişinin hesap kodunu girerek okuma izni ver. Karşılıklı erişim için iki kullanıcı da ayrı ayrı izin verir. Yetkili kişi ücret özetini, okuyucu kodlarını, gün ve ödeme belgelerini, içlerindeki not ve konumları okuyabilir. Ayrı fotoğraf, kart ve borç koleksiyonları sahibine özeldir. İzni kaldırmak sonraki sunucu okumalarını engeller. Önceden alınan kopyalar alıcıda kalabilir. Mutabakat ve yoklama bağlantılarını elinde bulunduranlar ilgili tek belgeye erişebilir.
+
+Yayından sonra iki hesapla izin verme, kaldırma ve özel belgelerin erişim reddini kontrol et. Cihaz PIN’i ve sunucudaki hesap izni ayrı korumalardır.
+
 Hava konumunun yer adını göstermek için GPS koordinatları tarayıcıdan BigDataCloud’a gönderilir. Elle girilen Türkiye yer aramaları Open-Meteo ile yapılır. Seçilen yer bu oturuma özeldir.
 
 ## Hava durumu için konum kullanımı

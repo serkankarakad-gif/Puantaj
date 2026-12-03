@@ -1,3 +1,7 @@
+## 0.1.6.19
+
+Haftalık tutar ve çizelge aynı tarih kayıtlarını kullanır. Gün dökümü hesap kartının altındadır. Düşük performansta hafif yağış çizimi kullanılır. Ekip için açık okuma izni eklendi.
+
 ## 0.1.6.18
 
 Üst hava özeti ve yedi günlük çizelge ana ekrana geri geldi. Damlalar aynı hızda ve daha seyrek akıyor.
