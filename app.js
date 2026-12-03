@@ -463,7 +463,10 @@ const kokRef = () => db.collection("kullanicilar").doc(kullanici.uid);
 function ayarlariDinle(){
   dinleyiciAyar = kokRef().onSnapshot(doc=>{
     const d = doc.data() || {};
-    ayarlar.yevmiye   = Number(d.yevmiye)||0;
+    ayarlar.temelYevmiye=Number(d.yevmiye)||0;
+    ayarlar.yevmiyeZamlari=d.yevmiyeZamlari||{};
+    ayarlar.yevmiye=tarihteYevmiye(ayarlar,tarihId(new Date()));
+    $("#ayar-yevmiye").readOnly=ayarlar.temelYevmiye>0;
     ayarlar.mesaiUcret= Number(d.mesaiUcret)||0;
     ayarlar.ekGunluk  = Number(d.ekGunluk)||0;
     ayarlar.saatUcret = Number(d.saatUcret)||0;
@@ -531,7 +534,7 @@ function ayarlariDinle(){
     planListCiz();
     belgeListCiz();
     belgeDurt();
-    hepsiniCiz();
+    hepsiniCiz();anaTazele();
   }, hataGoster);
 }
 
@@ -1144,7 +1147,7 @@ async function enEskiOdenmemisAy(){
   }
   const aylar = {};
   gSnap.forEach(doc=>{
-    const v = doc.data(), ay = doc.id.slice(0,7);
+    const v = {...doc.data(),id:doc.id}, ay = doc.id.slice(0,7);
     if(!aylar[ay]) aylar[ay] = {hak:0, alinan:0};
     aylar[ay].hak += girdiKazanc(v);
   });
@@ -1244,7 +1247,7 @@ function ayiYukle(){
       if(!kullanici || donemOkumaKimligi!==raporDonemKimligi())return;
       aylikGirdiKimligi=donemOkumaKimligi;
       girdiler = {};
-      qs.forEach(doc=> girdiler[doc.id] = doc.data());
+      qs.forEach(doc=> girdiler[doc.id] = {...doc.data(),id:doc.id});
       $("#izin-uyari").classList.add("gizli");
       hepsiniCiz();
       anaTazele();   /* gün işlenince ana ekrandaki para da anında güncellensin */
@@ -1625,43 +1628,35 @@ function havaKodEtiket(kod, gunduzMu){
 /* Tek hava isteği üst çubuğu, dört günlük tahmini ve yağmur katmanını besler. */
 const yagmurKodlari=new Set([51,53,55,56,57,61,63,65,66,67,80,81,82,95,96,99]);
 const karKodlari=new Set([71,73,75,77,85,86]);
-const firtinaKodlari=new Set([95,96,99]);
 const hareketTercihi=window.matchMedia("(prefers-reduced-motion: reduce)");
 const havaAraligi=10*60*1000;
 let havaSonKontrol=0,havaSonOlcum=0,havaYer="",havaIstegi=null,havaNesli=0,havaKes=null;
-let yagmurKatmani=null,anlikSiddet=0,anlikFirtina=false,anlikKar=false,gunlukYagmur=null;
-try{gunlukYagmur=JSON.parse(localStorage.getItem("pd-yagmur-gunu"));}catch{}
-function havaGunAnahtari(bolge){
-  try{return new Intl.DateTimeFormat("sv-SE",{timeZone:bolge,year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());}
-  catch{return tarihId(new Date());}
+let yagmurKatmani=null;
+function yerelTahminSaati(d){
+  return new Date(Date.now()+d.utc_offset_seconds*1000).toISOString().slice(0,13)+":00";
 }
-function gunlukYagmuruUygula(){
-  if(gunlukYagmur && gunlukYagmur.gun!==havaGunAnahtari(gunlukYagmur.bolge)){
-    gunlukYagmur=null;
-    try{localStorage.removeItem("pd-yagmur-gunu");}catch{}
+function saatinKodu(d){
+  if(!d)return null;
+  const saat=yerelTahminSaati(d);
+  const i=d.hourly?.time?.indexOf(saat)??-1;
+  const kod=d.hourly?.weather_code?.[i];
+  if(Number.isInteger(kod))return kod;
+  return d.current.time.slice(0,13)===saat.slice(0,13)?d.current.weather_code:null;
+}
+let gosterilenSaat="";
+function saatlikYagisiUygula(){
+  const d=havaVeriSon;
+  const acik=!document.hidden&&!$("#ekran-uygulama").classList.contains("gizli")&&!$("#pin-ekran").classList.contains("acik");
+  const kod=acik?saatinKodu(d):null;
+  const tur=karKodlari.has(kod)?"kar":yagmurKodlari.has(kod)?"yagmur":"";
+  const siddet=[65,67,75,82,86,95,96,99].includes(kod)?1:[51,53,56,61,71,80,85].includes(kod)?.58:.8;
+  yagmurKatmani?.ayarla(tur,siddet);
+  const saat=d?yerelTahminSaati(d):"";
+  if(d&&saat!==gosterilenSaat){
+    havaOzetGoster(d);
+    if(!$("#hava-tam-ekran").classList.contains("gizli"))havaTamEkranDoldur(d);
   }
-  const uygulamaAcik=!$("#ekran-uygulama").classList.contains("gizli")&&!$("#pin-ekran").classList.contains("acik");
-  const ana=!$("#goruntu-ana").classList.contains("gizli")||!$("#goruntu-puantaj").classList.contains("gizli");
-  const siddet=uygulamaAcik?(anlikSiddet || (ana&&gunlukYagmur ? .36 : 0)):0;
-  yagmurKatmani?.ayarla(siddet,anlikFirtina&&uygulamaAcik,anlikKar);
-}
-function gunlukYagmuruGuncelle(d,yer){
-  const gun=d.current.time.slice(0,10),bolge=d.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const alan=(yer.varsayilan?"s":"k")+":"+yer.lat.toFixed(1)+":"+yer.lon.toFixed(1);
-  if(gunlukYagmur && (gunlukYagmur.gun!==gun||gunlukYagmur.alan!==alan))gunlukYagmur=null;
-  const simdi=yagmurKodlari.has(d.current.weather_code);
-  const bugun=d.daily?.time?.indexOf(gun)??-1;
-  const tahmin=yagmurKodlari.has(d.daily?.weather_code?.[bugun]) || d.hourly?.time?.some((t,i)=>t.startsWith(gun)&&yagmurKodlari.has(d.hourly.weather_code?.[i]));
-  if(simdi||tahmin)gunlukYagmur={gun,bolge,alan,yer:havaYer,goruldu:simdi||!!gunlukYagmur?.goruldu};
-  try{if(gunlukYagmur)localStorage.setItem("pd-yagmur-gunu",JSON.stringify(gunlukYagmur));else localStorage.removeItem("pd-yagmur-gunu");}catch{}
-}
-function anaHavaYaz(baslik,detay){
-  $("#ana-hava-baslik").textContent=baslik;
-  $("#ana-hava-detay").textContent=detay;
-  $("#hava-uyari-satir").classList.toggle("yagmur-gunu",!!gunlukYagmur);
-}
-function gunlukYagmurEtiketi(){
-  return gunlukYagmur?.goruldu?"Bugün yağmur görüldü":"Bugünkü tahminde yağmur var";
+  gosterilenSaat=saat;
 }
 function havaCubugu(baslik,bilgi,ikon,durum){
   $("#hava-konum").textContent=baslik;$("#hava-anlik").textContent=bilgi;
@@ -1670,19 +1665,127 @@ function havaCubugu(baslik,bilgi,ikon,durum){
 function havaKesildi(ileti){
   havaVeriSon=null;havaSonOlcum=0;
   havaCubugu(havaYer||"Hava durumu",ileti,"📡","bekle");
-  anlikSiddet=0;anlikFirtina=false;anlikKar=false;gunlukYagmuruUygula();
-  anaHavaYaz(gunlukYagmur?gunlukYagmurEtiketi():"Hava durumu", (gunlukYagmur?gunlukYagmur.yer+" · ":"")+ileti+" · Yenile");
+  saatlikYagisiUygula();
+  $("#puantaj-hava-anlik").textContent=ileti;
   $("#menu-hava-ozet").textContent="";
   if(!$("#hava-tam-ekran").classList.contains("gizli")){
     $("#hte-aciklama").textContent=ileti;
     $("#hte-sicaklik").textContent="—";$("#hte-ikon").textContent="📡";
     for(const id of ["hte-detay","hte-minmax","hte-saatlik","hte-gunluk","hte-yildizlar"])$("#"+id).replaceChildren();
-    $("#hte-konum").textContent=havaYer;
+    $("#hte-konum").textContent=havaYer||"Türkiye’de yer seç";
   }
 }
-const havaYedekKonum={lat:41.2867,lon:36.33,yer:"Samsun",varsayilan:true};
 let sonKonum=null, sorguKonumu=null, konumIzleyici=null, konumSaniyesi=0;
 let konumBaslangici=0, konumNesli=0, konumBekliyor=false, konumReddedildi=false;
+
+function yerAdlariniBirlestir(parcalar){
+  const adlar=new Map();
+  for(const deger of parcalar){
+    if(typeof deger!=="string"||!deger.trim())continue;
+    const ad=deger.trim(), anahtar=ad.toLocaleLowerCase("tr-TR");
+    if(!adlar.has(anahtar))adlar.set(anahtar,ad);
+  }
+  return [...adlar.values()].join(" / ");
+}
+
+async function turkiyeGpsAdresi(lat,lon){
+  const params=new URLSearchParams({latitude:lat.toFixed(5),longitude:lon.toFixed(5),localityLanguage:"tr"});
+  const iptal=new AbortController(), zaman=setTimeout(()=>iptal.abort(),7500);
+  try{
+    const r=await fetch("https://api.bigdatacloud.net/data/reverse-geocode-client?"+params,{signal:iptal.signal,referrerPolicy:"no-referrer"});
+    if(!r.ok)throw Error();
+    const veri=await r.json();
+    if(veri.countryCode!=="TR")return {ad:"",yurtDisi:!!veri.countryCode};
+    const idare=veri.localityInfo?.administrative||[];
+    const il=veri.principalSubdivision||idare.find(x=>x.adminLevel===4)?.name;
+    const ilce=idare.find(x=>x.adminLevel===6)?.name||veri.city;
+    const yer=idare.filter(x=>x.adminLevel>=8).sort((a,b)=>b.adminLevel-a.adminLevel)[0]?.name;
+    return {ad:yerAdlariniBirlestir([il,ilce,veri.locality,yer])};
+  }finally{clearTimeout(zaman);}
+}
+
+let secilenHavaYeri=null,adresDeneme=0,disBolge=null;
+function etkinHavaYeri(){
+  if(secilenHavaYeri)return secilenHavaYeri;
+  if(!sonKonum||sonKonum.varsayilan)return sonKonum;
+  const {lat,lon}=sonKonum;
+  if(lat<35.7||lat>42.3||lon<25.5||lon>45.1||(disBolge&&!havaAlaniDegisti(disBolge,sonKonum))){
+    return null;
+  }
+  return sonKonum;
+}
+function konumAyrintisi(yer){
+  if(!yer)return "GPS konumu bekleniyor";
+  return (yer.elle?"Seçilen yer":"GPS")+" · "+yer.lat.toFixed(5)+", "+yer.lon.toFixed(5)
+    +(!yer.elle&&Number.isFinite(yer.dogruluk)?" · ±"+Math.round(yer.dogruluk)+" m":"");
+}
+async function gpsAdiniTamamla(yer){
+  const sira=++adresDeneme;
+  if(!yer||yer.elle||yer.varsayilan)return;
+  try{
+    const sonuc=await turkiyeGpsAdresi(yer.lat,yer.lon);
+    if(sira!==adresDeneme||sorguKonumu!==yer)return;
+    if(sonuc.yurtDisi){disBolge=yer;konumTahmininiTemizle("GPS Türkiye dışında · Türkiye’den yer seç");return;}
+    yer.yer=sonuc.ad||(sonuc.yurtDisi?"GPS Türkiye dışında":"GPS · Yer adı bulunamadı");
+  }catch{
+    if(sira!==adresDeneme||sorguKonumu!==yer)return;
+    yer.yer="GPS · Yer adı alınamadı";
+  }
+  havaYer=yer.yer;
+  if(havaVeriSon){
+    havaOzetGoster(havaVeriSon);
+    if(!$("#hava-tam-ekran").classList.contains("gizli"))havaTamEkranDoldur(havaVeriSon);
+    $("#hava-konum").textContent=yer.yer+" · "+Math.round(havaVeriSon.current.temperature_2m)+"°C";
+  }
+  havaAdresYaz(yer);
+}
+function havaAdresYaz(yer){
+  $("#hava-yer-adi").textContent=yer?.yer||"Konum bekleniyor";
+  $("#hava-yer-koordinat").textContent=konumAyrintisi(yer);
+  $("#puantaj-hava-konumu").textContent=yer?.yer||"Konum bekleniyor";
+}
+function konumTahmininiTemizle(ileti){
+  ++adresDeneme;++havaNesli;havaKes?.abort();havaKes=null;havaIstegi=null;
+  sorguKonumu=null;havaYer="";havaSonKontrol=0;havaAdresYaz(null);
+  havaKesildi(ileti);
+}
+function havaYerSeciminiKur(){
+  const pencere=$("#hava-yer-dialog"),alan=$("#hava-yer-ara"),liste=$("#hava-yer-liste");
+  let aramaNo=0;
+  document.querySelectorAll("[data-hava-yeri]").forEach(b=>b.addEventListener("click",()=>{
+    havaAdresYaz(sorguKonumu||etkinHavaYeri());pencere.showModal();
+  }));
+  $("#hava-yer-kapat").onclick=()=>pencere.close();
+  $("#hava-gps-kullan").onclick=()=>{
+    secilenHavaYeri=null;sonKonum=null;konumTahmininiTemizle("GPS konumu bekleniyor");
+    konumIzlemeyiDurdur();konumReddedildi=false;konumIzlemeyiBaslat();pencere.close();
+  };
+  pencere.addEventListener("close",()=>{++aramaNo;liste.replaceChildren();alan.value="";});
+  $("#hava-yer-form").addEventListener("submit",async e=>{
+    e.preventDefault();const isim=alan.value.trim(), sira=++aramaNo;
+    if(isim.length<2){liste.textContent="En az iki harf gir.";return;}
+    liste.textContent="Türkiye’de aranıyor…";
+    const params=new URLSearchParams({name:isim,countryCode:"TR",language:"tr",count:"25"});
+    try{
+      const r=await fetch("https://geocoding-api.open-meteo.com/v1/search?"+params);
+      if(!r.ok)throw Error();
+      const d=await r.json();
+      if(sira!==aramaNo)return;
+      liste.replaceChildren();
+      const gps=sonKonum&&!sonKonum.varsayilan?sonKonum:null;
+      const mesafe=x=>gps?Math.hypot(x.latitude-gps.lat,(x.longitude-gps.lon)*Math.cos(gps.lat*Math.PI/180)):0;
+      const bulunan=(d.results||[]).filter(x=>x.country_code==="TR"&&Number.isFinite(x.latitude)&&Number.isFinite(x.longitude));
+      bulunan.sort((a,b)=>mesafe(a)-mesafe(b));
+      for(const x of bulunan){
+        const b=document.createElement("button");b.type="button";b.className="btn btn-cizgili";
+        b.textContent=yerAdlariniBirlestir([x.admin1,x.admin2,x.admin3,x.name]);
+        b.onclick=()=>{secilenHavaYeri={lat:x.latitude,lon:x.longitude,yer:b.textContent,elle:true};konumTahmininiTemizle("Seçilen yer güncelleniyor");pencere.close();};
+        liste.appendChild(b);
+      }
+      if(!bulunan.length)liste.textContent="Türkiye’de eşleşme bulunamadı. İlçe adını da deneyebilirsin.";
+    }catch{if(sira===aramaNo)liste.textContent="Yer listesi alınamadı. Tekrar deneyebilirsin.";}
+  });
+}
 
 function havaAlaniDegisti(a,b){
   if(!a || a.varsayilan!==b.varsayilan)return true;
@@ -1708,8 +1811,8 @@ function konumIzlemeyiBaslat(){
   function konumGeldi(p){
     if(nesil!==konumNesli)return;
     konumBekliyor=false;
-    const {latitude:lat,longitude:lon}=p.coords;
-    if(Number.isFinite(lat)&&Number.isFinite(lon))sonKonum={lat,lon,yer:"Mevcut konum",varsayilan:false};
+    const {latitude:lat,longitude:lon,accuracy:dogruluk}=p.coords;
+    if(Number.isFinite(lat)&&Number.isFinite(lon))sonKonum={lat,lon,dogruluk,yer:"GPS konumu",varsayilan:false};
   }
   function konumHatasi(e){
     if(nesil!==konumNesli)return;
@@ -1719,7 +1822,10 @@ function konumIzlemeyiBaslat(){
       if(konumIzleyici!==null)gps.clearWatch(konumIzleyici);
       konumIzleyici=null;
     }
-    if(!sonKonum||konumReddedildi)sonKonum=havaYedekKonum;
+    if(konumReddedildi){
+      sonKonum=null;
+      if(!secilenHavaYeri)konumTahmininiTemizle("Konum izni kapalı · Türkiye’den yer seç");
+    }
   }
   if(gps?.watchPosition&&!konumReddedildi){
     try{konumIzleyici=gps.watchPosition(konumGeldi,konumHatasi,ayarlar);}
@@ -1731,15 +1837,20 @@ function konumIzlemeyiBaslat(){
       konumBekliyor=true;
       try{gps.getCurrentPosition(konumGeldi,konumHatasi,ayarlar);}catch{konumHatasi();}
     }
-    if(!sonKonum && (!gps || Date.now()-konumBaslangici>=6000))sonKonum=havaYedekKonum;
-    if(!sonKonum||!navigator.onLine)return;
+    saatlikYagisiUygula();
+    const etkin=etkinHavaYeri();
+    if(!etkin){
+      const mesaj=sonKonum?"GPS Türkiye dışında · Türkiye’den yer seç":konumReddedildi?"Konum izni kapalı · Türkiye’den yer seç":
+        !gps||Date.now()-konumBaslangici>8000?"Konum alınamadı · Türkiye’den yer seç":"GPS konumu bekleniyor";
+      if(sorguKonumu||$("#hava-anlik").textContent!==mesaj)konumTahmininiTemizle(mesaj);
+      return;
+    }
+    if(!navigator.onLine)return;
     if(havaSonOlcum && Date.now()-havaSonOlcum>45*60000)havaKesildi("Güncel veri bekleniyor");
-    if(havaAlaniDegisti(sorguKonumu,sonKonum)){
+    if(havaAlaniDegisti(sorguKonumu,etkin)){
       ++havaNesli;havaKes?.abort();havaKes=null;havaIstegi=null;
-      sorguKonumu=sonKonum;
-      const alan=(sonKonum.varsayilan?"s":"k")+":"+sonKonum.lat.toFixed(1)+":"+sonKonum.lon.toFixed(1);
-      if(gunlukYagmur?.alan!==alan)gunlukYagmur=null;
-      havaYer=sonKonum.yer+(sonKonum.varsayilan?" (varsayılan)":"");
+      sorguKonumu=etkin;havaAdresYaz(etkin);gpsAdiniTamamla(etkin);
+      havaYer=etkin.yer;
       havaKesildi("Konumun hava durumu alınıyor");
       havaYukle(true);
     }else if(!havaIstegi && Date.now()-havaSonKontrol>=havaAraligi){
@@ -1757,7 +1868,7 @@ function havaYukle(zorla=false){
   const nesil=++havaNesli;
   havaSonKontrol=Date.now();
   havaIstegi=(async()=>{
-    const yer=sorguKonumu || sonKonum;
+    const yer=sorguKonumu;
     if(!yer)return;
     if(nesil!==havaNesli)return;
     havaYer=yer.yer+(yer.varsayilan?" (varsayılan)":"");
@@ -1765,7 +1876,7 @@ function havaYukle(zorla=false){
     const sure=setTimeout(()=>ctrl.abort(),14000);
     try{
       const params=new URLSearchParams({latitude:yer.lat.toFixed(3),longitude:yer.lon.toFixed(3),
-        current:"temperature_2m,weather_code,relative_humidity_2m,wind_speed_10m,is_day",
+        current:"temperature_2m,weather_code,rain,showers,snowfall,relative_humidity_2m,wind_speed_10m,is_day",
         hourly:"temperature_2m,weather_code,is_day,precipitation_probability",daily:"weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset",
         timezone:"auto",forecast_days:"4"});
       const yanit=await fetch("https://api.open-meteo.com/v1/forecast?"+params,{signal:ctrl.signal,cache:"no-store",referrerPolicy:"no-referrer"});
@@ -1777,16 +1888,10 @@ function havaYukle(zorla=false){
       if(!Number.isFinite(t)||Date.now()-t>45*60000||t-Date.now()>10*60000){
         havaKesildi("Güncel veri bekleniyor");return;
       }
+      if(Number(simdi.snowfall)>0&&!karKodlari.has(simdi.weather_code))simdi.weather_code=71;
+      else if((Number(simdi.rain)>0||Number(simdi.showers)>0)&&!karKodlari.has(simdi.weather_code)&&!yagmurKodlari.has(simdi.weather_code))simdi.weather_code=61;
       havaVeriSon=d;havaSonOlcum=t;
-      const kod=simdi.weather_code,[ikon,ad]=havaKodEtiket(kod,simdi.is_day===1);
-      const yagis=yagmurKodlari.has(kod);
-      const hafif=[51,53,55,56,57,61,66,80].includes(kod);
-      anlikKar=karKodlari.has(kod);
-      const siddet=anlikKar?([75,86].includes(kod)?1:.70):yagis?(hafif?.52:([65,67,82,95,96,99].includes(kod)?1:.76)):0;
-      havaCubugu(yer.yer+" · "+Math.round(simdi.temperature_2m)+"°C",ad+" · "+simdi.time.slice(11,16)+(yer.varsayilan?" · Varsayılan":""),ikon,yagis?"yagmur":"guncel");
-      anlikSiddet=siddet;anlikFirtina=firtinaKodlari.has(kod);
-      gunlukYagmuruGuncelle(d,yer);gunlukYagmuruUygula();
-      havaOzetGoster(d);
+      saatlikYagisiUygula();havaOzetGoster(d);
       if(!$("#hava-tam-ekran").classList.contains("gizli"))havaTamEkranDoldur(d);
     }catch(_){if(nesil===havaNesli)havaKesildi(navigator.onLine?"Hava verisi alınamadı":"Çevrimdışı");}
     finally{clearTimeout(sure);}
@@ -1795,16 +1900,21 @@ function havaYukle(zorla=false){
 }
 function havaBaslat(){
   if(new URLSearchParams(location.search).has("mutabakat")||new URLSearchParams(location.search).has("yoklama"))return;
-  yagmurKatmani=yagmurKur();
-  const gorunumGozle=new MutationObserver(gunlukYagmuruUygula);
+  yagmurKatmani=yagmurKur();havaYerSeciminiKur();
+  const gorunumGozle=new MutationObserver(saatlikYagisiUygula);
   for(const id of ["#ekran-uygulama","#goruntu-ana","#goruntu-puantaj","#pin-ekran"])gorunumGozle.observe($(id),{attributes:true,attributeFilter:["class"]});
-  gunlukYagmuruUygula();
+  saatlikYagisiUygula();
   window.addEventListener("offline",()=>{
     ++havaNesli;havaKes?.abort();havaKes=null;havaIstegi=null;
     havaKesildi("Çevrimdışı");
   });
   window.addEventListener("online",()=>{havaSonKontrol=0;if(!document.hidden&&sorguKonumu)havaYukle(true);});
-  const yenidenBaslat=()=>{konumReddedildi=false;konumIzlemeyiBaslat();};
+  const yenidenBaslat=()=>{
+    if(document.hidden||konumSaniyesi)return;
+    konumReddedildi=false;sonKonum=null;
+    if(!secilenHavaYeri)konumTahmininiTemizle("GPS konumu bekleniyor");
+    konumIzlemeyiBaslat();
+  };
   document.addEventListener("visibilitychange",()=>{if(document.hidden)konumIzlemeyiDurdur();else yenidenBaslat();});
   window.addEventListener("pagehide",konumIzlemeyiDurdur);
   window.addEventListener("pageshow",yenidenBaslat);
@@ -1813,118 +1923,219 @@ function havaBaslat(){
 }
 function havaOzetGoster(d){
   if(!d?.current)return;
-  const c=d.current,[ikon,ad]=havaKodEtiket(c.weather_code,c.is_day===1);
-  const konum=havaYer+" · "+Math.round(c.temperature_2m)+"°C";
-  const baslik=anlikSiddet?"Şu an "+ad.toLocaleLowerCase("tr-TR"):gunlukYagmur?gunlukYagmurEtiketi():ad;
-  anaHavaYaz(baslik,konum+" · "+(gunlukYagmur&&!anlikSiddet?"Şimdi "+ad.toLocaleLowerCase("tr-TR")+" · ":"")+"Saatlik tahmin");
+  const c=d.current,kod=saatinKodu(d);
+  const [ikon,ad]=kod===null?["📡","Saatlik tahmin bekleniyor"]:havaKodEtiket(kod,c.is_day===1);
+  havaCubugu(havaYer+" · "+Math.round(c.temperature_2m)+"°C",ad+" · "+c.time.slice(11,16),ikon,yagmurKodlari.has(kod)?"yagmur":"guncel");
+  $("#puantaj-hava-anlik").textContent=ad;
   $("#menu-hava-ozet").textContent=ikon+" "+Math.round(c.temperature_2m)+"°";
 }
 async function havaTamEkranAc(){
   if(!havaVeriSon||Date.now()-havaSonKontrol>=havaAraligi)await havaYukle(true);
   if($("#ekran-uygulama").classList.contains("gizli")||$("#pin-ekran").classList.contains("acik"))return;
-  if(!havaVeriSon){toast("Güncel hava verisi alınamadı.");return;}
+  if(!havaVeriSon){
+    $("#hava-tam-ekran").classList.remove("gizli");
+    havaKesildi($("#hava-anlik").textContent||"Güncel veri bekleniyor");
+    $("#hte-konum").textContent=havaYer||"Türkiye’de yer seç";
+    return;
+  }
   havaTamEkranDoldur(havaVeriSon);$("#hava-tam-ekran").classList.remove("gizli");
 }
+/* Yağmurda zeminin alfa değeri sıfırdır. Yalnızca suyun kenarı, ışığı ve izi çizilir. */
+function camYagmurProgrami(canvas){
+  const gl=canvas.getContext("webgl",{alpha:true,premultipliedAlpha:false,antialias:false,depth:false,stencil:false});
+  if(!gl)return null;
+  const program=gl.createProgram();
+  const vertex=`attribute vec2 position;
+    void main(){gl_Position=vec4(position,0.,1.);}`;
+  const fragment=`
+    precision highp float;
+    uniform vec2 size;
+    uniform float time, intensity;
+    vec3 noise(float p){
+      vec3 v=fract(vec3(p)*vec3(.1031,.1030,.0973));
+      v+=dot(v,v.yxz+33.33);
+      return fract((v.xxy+v.yzz)*v.zyx);
+    }
+    float down(float a,float b,float x){return 1.-smoothstep(a,b,x);}
+    float pulse(float peak,float age){return smoothstep(0.,peak,age)*down(peak,1.,age);}
+    vec2 flow(vec2 uv,float t){
+      vec2 cell=uv;
+      cell.y+=t*.75+noise(floor(uv.x*12.)+21.).x;
+      vec2 id=floor(cell*vec2(12.,2.));
+      vec3 n=noise(id.x*35.2+id.y*2376.1);
+      vec2 local=fract(cell*vec2(12.,2.))-vec2(.5,0.);
+      float x=(n.x-.5)*.74+sin(uv.y*20.+sin(uv.y*19.))*(.5-abs(n.x-.5))*(n.z-.5)*.5;
+      float y=.05+.9*pulse(.85,fract(t+n.z));
+      float dx=abs(local.x-x),dy=local.y-y;
+      float body=down(.02,.40,length(vec2(dx,dy*6.)));
+      float tail=down(.008,.095,dx)*smoothstep(0.,.045,dy)*down(.03,.36,dy);
+      float beads=down(.01,.17,length(vec2(dx,fract(dy*16.)-.5)))*tail;
+      return vec2(body+beads*.65,tail);
+    }
+    vec2 field(vec2 uv){
+      vec2 q=uv*36.;vec2 id=floor(q);
+      vec3 n=noise(id.x*107.45+id.y*3543.654);
+      float fine=down(.01,.24,length(fract(q)-.5-(n.xy-.5)*.7))*pulse(.09,fract(time*.09+n.z));
+      vec2 a=flow(uv*1.15,time*.28),b=flow(uv*1.85+vec2(3.1,1.7),time*.22);
+      return vec2(smoothstep(.15,.95,fine*.85+a.x+b.x*.85),max(a.y,b.y));
+    }
+    void main(){
+      vec2 uv=(gl_FragCoord.xy-size*.5)/min(size.x,size.y);
+      vec2 f=field(uv);
+      vec2 n=vec2(field(uv+vec2(.0022,0.)).x-f.x,field(uv+vec2(0.,.0022)).x-f.x);
+      vec3 normal=normalize(vec3(n*4.5,.42));
+      float shine=pow(max(dot(normal,normalize(vec3(-.45,.75,.65))),0.),15.);
+      float rim=pow(1.-normal.z,1.3);
+      float shade=clamp(-n.y*3.,0.,1.);
+      vec3 col=mix(vec3(.66,.84,.95),vec3(.10,.23,.32),shade);
+      col=mix(col,vec3(.96,.99,1.),min(1.,shine*2.+rim*.32));
+      float alpha=(f.x*.085+f.y*.10+rim*.42+shine*.65*f.x)*(.72+.28*intensity);
+      gl_FragColor=vec4(col,clamp(alpha,0.,.76));
+    }`;
+  for(const [kind,source] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]){
+    const shader=gl.createShader(kind);
+    gl.shaderSource(shader,source);gl.compileShader(shader);
+    if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS)){gl.deleteShader(shader);gl.deleteProgram(program);return null;}
+    gl.attachShader(program,shader);gl.deleteShader(shader);
+  }
+  gl.linkProgram(program);
+  if(!gl.getProgramParameter(program,gl.LINK_STATUS)){gl.deleteProgram(program);return null;}
+  gl.useProgram(program);
+  const buffer=gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+  const pos=gl.getAttribLocation(program,"position");
+  gl.enableVertexAttribArray(pos);gl.vertexAttribPointer(pos,2,gl.FLOAT,false,0,0);
+  const size=gl.getUniformLocation(program,"size"),time=gl.getUniformLocation(program,"time"),intensity=gl.getUniformLocation(program,"intensity");
+  return (w,h,t,level)=>{
+    const scale=Math.min(1,760/Math.max(w,h));
+    const width=Math.max(1,Math.round(w*scale)),height=Math.max(1,Math.round(h*scale));
+    if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
+    gl.viewport(0,0,width,height);gl.uniform2f(size,width,height);
+    gl.uniform1f(time,t);gl.uniform1f(intensity,level);gl.drawArrays(gl.TRIANGLES,0,3);
+  };
+}
+
+function karResmi(cesit){
+  const el=document.createElement("canvas");el.width=el.height=48;
+  const c=el.getContext("2d");c.translate(24,24);
+  if(cesit===0){
+    const g=c.createRadialGradient(0,0,0,0,0,23);
+    g.addColorStop(0,"#f4fbff");g.addColorStop(.45,"#d3e9fc99");g.addColorStop(1,"#cadef200");
+    c.fillStyle=g;c.fillRect(-24,-24,48,48);
+  }else{
+    c.lineCap="round";c.beginPath();
+    for(let k=0;k<6;k++){
+      c.moveTo(0,0);c.lineTo(0,-20);
+      for(const y of (cesit===1?[8,15]:[6,12,17])){
+        const len=(24-y)*.33;
+        c.moveTo(0,-y);c.lineTo(-len,-y-len);c.moveTo(0,-y);c.lineTo(len,-y-len);
+      }
+      c.rotate(Math.PI/3);
+    }
+    c.lineWidth=3.6;c.strokeStyle="#59748099";c.stroke();
+    c.lineWidth=1.8;c.strokeStyle="#f0faff";c.stroke();
+  }
+  return el;
+}
+
 function yagmurKur(){
-  const el=$("#weatherRainCanvas"),c=el.getContext("2d"),parlama=$("#lightningFlash");
-  let w=0,h=0,raf=0,once=0,hedef=0,yogunluk=0,simsek=false,sonraki=0,parladi=-2000;
-  let damlalar=[],zemin=[],cam=[],karTaneleri=[],kar=false;
-  const kasaEkrani=$("#pin-ekran");
-  const azalt=()=>kasaEkrani.classList.contains("acik")||hareketTercihi.matches;
+  const el=$("#weatherRainCanvas"),cam=$("#weatherGlassCanvas"),c=el.getContext("2d");
+  let tur="",yogunluk=0,raf=0,once=0,zaman=10,w=0,h=0;
+  let glCiz,parcalar=[],karResimleri,buz;
   function boyut(){
     w=innerWidth;h=innerHeight;
-    const oran=Math.min(devicePixelRatio||1,1.75);el.width=Math.round(w*oran);el.height=Math.round(h*oran);
-    c?.setTransform(oran,0,0,oran,0,0);damlalar=[];zemin=[];cam=[];karTaneleri=[];
+    const oran=Math.min(devicePixelRatio||1,1.5);
+    el.width=Math.round(w*oran);el.height=Math.round(h*oran);
+    c?.setTransform(oran,0,0,oran,0,0);
+    buz=null;parcalar=[];
   }
-  function damla(d,yeni){
-    d.z=Math.random();d.x=Math.random()*(w+120)-110;d.y=yeni?-25-Math.random()*80:Math.random()*h;
-    d.hiz=8+15*d.z;d.uzun=10+21*d.z;return d;
+  function kenarBuzu(){
+    const kat=document.createElement("canvas");kat.width=w;kat.height=h;
+    const k=kat.getContext("2d");
+    function dal(x,y,a,uzun,derinlik){
+      if(!derinlik)return;
+      const nx=x+Math.cos(a)*uzun,ny=y+Math.sin(a)*uzun;
+      k.moveTo(x,y);k.lineTo(nx,ny);
+      dal(nx,ny,a-.52,uzun*.62,derinlik-1);dal(nx,ny,a+.52,uzun*.62,derinlik-1);
+    }
+    k.beginPath();
+    for(let x=0;x<w;x+=43){dal(x,0,1.45,9+Math.random()*9,3);dal(x,h,-1.6,11,3);}
+    for(let y=0;y<h;y+=51){dal(0,y,.12,10,3);dal(w,y,3.05,12,3);}
+    k.strokeStyle="rgba(180,214,237,.36)";k.stroke();
+    const g=k.createLinearGradient(0,h-12,0,h);
+    g.addColorStop(0,"#e1f3ff00");g.addColorStop(1,"#daeefa66");k.fillStyle=g;
+    k.beginPath();k.moveTo(0,h);
+    for(let x=0;x<w+10;x+=8)k.lineTo(x,h-8+2*Math.sin(x*.022));k.lineTo(w,h);k.fill();
+    return kat;
   }
-  function dur(){
-    if(raf)cancelAnimationFrame(raf);raf=0;once=0;el.hidden=true;yogunluk=0;
-    parlama.style.opacity="0";parladi=-2000;cam=[];zemin=[];
-    c?.clearRect(0,0,w,h);
+  function parcacik(){
+    const z=Math.random();
+    return {x:Math.random()*w,y:Math.random()*h,z,faz:Math.random()*6.28,
+      r:tur==="kar"?(z<.55?3+z*8:z<.9?11+z*6:22+z*7):1.4+z*z*8,
+      aci:Math.random()*6.28,iz:[]};
   }
-  function baslat(){
-    if(!c||document.hidden||azalt()){dur();return;}
-    if(w!==innerWidth||h!==innerHeight)boyut();
-    if(!raf&&(hedef||yogunluk)){el.hidden=false;raf=requestAnimationFrame(ciz);}
-  }
-  function ciz(t){
-    raf=0;
-    if(document.hidden||azalt()){dur();return;}
-    const dt=once?Math.min(2.4,(t-once)/16.667):1;once=t;
-    yogunluk+=Math.sign(hedef-yogunluk)*Math.min(Math.abs(hedef-yogunluk),.014*dt);
-    if(!yogunluk&&!hedef){dur();return;}
-    c.clearRect(0,0,w,h);c.lineCap="round";
-    const hafifMod=document.documentElement.dataset.hafif==="1";
-    const sayi=Math.floor(Math.min(hafifMod?38:140,Math.max(50,w*h/4300))*yogunluk);
-    if(kar){
-      for(let i=0;i<sayi;i++){
-        let tane=karTaneleri[i];
-        if(!tane){
-          const derinlik=Math.random();
-          tane=karTaneleri[i]={x:Math.random()*w,y:Math.random()*h,r:1.3+derinlik*2.1,
-            hiz:.8+derinlik*1.9,faz:Math.random()*Math.PI*2};
-        }
-        tane.y+=tane.hiz*dt;
-        tane.x+=(.20+.60*Math.sin(t*.0012+tane.faz))*dt;
-        if(tane.y>h+tane.r){tane.y=-tane.r;tane.x=Math.random()*w;}
-        if(tane.x>w+tane.r)tane.x=-tane.r;
-        if(tane.x< -tane.r)tane.x=w+tane.r;
-        c.beginPath();c.arc(tane.x,tane.y,tane.r,0,2*Math.PI);
-        c.fillStyle="rgba(242,248,255,"+(.76*yogunluk)+")";c.fill();
-        c.strokeStyle="rgba(68,95,122,"+(.48*yogunluk)+")";c.lineWidth=.7;c.stroke();
-      }
-      raf=requestAnimationFrame(ciz);return;
+  function ikiBoyut(dt){
+    if(!c)return;
+    c.clearRect(0,0,w,h);
+    const hafif=hareketTercihi.matches||document.documentElement.dataset.hafif==="1";
+    const sayi=Math.round(Math.max(15,Math.min(hafif?43:105,w*h/4600))*(.55+.45*yogunluk));
+    if(tur==="kar"){
+      karResimleri??=[karResmi(0),karResmi(1),karResmi(2)];
+      buz??=kenarBuzu();c.drawImage(buz,0,0);
     }
     for(let i=0;i<sayi;i++){
-      const d=damlalar[i]||(damlalar[i]=damla({},false));
-      d.x+=.14*d.hiz*dt;d.y+=d.hiz*dt;
-      c.strokeStyle="rgba(176,219,245,"+((.15+d.z*.36)*yogunluk)+")";c.lineWidth=.65+1.15*d.z;
-      c.beginPath();c.moveTo(d.x,d.y);c.lineTo(d.x-.14*d.uzun,d.y-d.uzun);c.stroke();
-      if(d.y>=h-2){
-        if(zemin.length<88&&Math.random()<.48)for(let j=0;j<2;j++)zemin.push({x:d.x,y:h-2,vx:(Math.random()-.5)*5,vy:-2-Math.random()*3,a:.65});
-        damla(d,true);
+      const p=parcalar[i]??(parcalar[i]=parcacik());
+      if(tur==="kar"){
+        p.x+=(7+12*Math.sin(zaman*.55+p.faz))*dt;
+        p.y+=(14+p.z*p.z*48)*dt;p.aci+=(p.z-.4)*dt;
+        c.save();c.translate(p.x,p.y);c.rotate(p.aci);
+        c.globalAlpha=p.z<.55?.34:.68;
+        c.drawImage(karResimleri[p.z<.55?0:1+i%2],-p.r/2,-p.r/2,p.r,p.r);c.restore();
+      }else{
+        if(p.z>.47){
+          const hiz=3+Math.pow(.5+.5*Math.sin(zaman*1.6+p.faz),4)*76;
+          p.y+=hiz*dt;p.x+=Math.sin(p.y*.038+p.faz)*hiz*dt*.12;
+          p.iz.push([p.x,p.y]);if(p.iz.length>16)p.iz.shift();
+          c.beginPath();for(const [x,y] of p.iz)c.lineTo(x,y);
+          c.strokeStyle="rgba(139,194,222,.22)";c.lineWidth=p.r*.50;c.stroke();
+        }
+        camDamlaCiz(c,p.x,p.y,p.r,p.z>.47?.71:.48+.15*Math.sin(zaman*.6+p.faz));
       }
+      if(p.y>h+p.r){p.y=-p.r;p.x=Math.random()*w;p.iz=[];}
+      if(p.x>w+p.r)p.x=-p.r;
+      if(p.x< -p.r)p.x=w+p.r;
     }
-    for(let i=zemin.length-1;i>=0;i--){
-      const s=zemin[i];s.x+=s.vx*dt;s.y+=s.vy*dt;s.vy+=.24*dt;s.a-=.033*dt;
-      if(s.a<=0){zemin.splice(i,1);continue;}
-      c.fillStyle="rgba(200,231,250,"+(s.a*yogunluk)+")";c.beginPath();c.arc(s.x,s.y,1.4,0,Math.PI*2);c.fill();
+  }
+  function ciz(t){
+    raf=0;if(!tur||document.hidden)return;
+    if(w!==innerWidth||h!==innerHeight)boyut();
+    const aralik=hareketTercihi.matches?66:33;
+    if(!once||t-once>=aralik){
+      const dt=Math.min(.10,once?(t-once)/1000:1/30)*2.2;once=t;zaman+=dt;
+      if(tur==="yagmur"&&glCiz===undefined){
+        try{glCiz=camYagmurProgrami(cam);}catch{glCiz=null;}
+      }
+      const glAktif=tur==="yagmur"&&!!glCiz;
+      cam.hidden=!glAktif;el.hidden=glAktif;
+      if(glAktif)glCiz(w,h,zaman,yogunluk);else ikiBoyut(dt);
     }
-    if(cam.length<(hafifMod?4:19)&&Math.random()<.042*dt*yogunluk)cam.push({x:Math.random()*w,y:Math.random()*h*.8,r:3+6*Math.random(),a:.7,hiz:.03+Math.random()*.48});
-    for(let i=cam.length-1;i>=0;i--){
-      const d=cam[i];d.y+=dt*d.hiz;d.a-=.0025*dt;
-      if(d.a<=0||d.y>h){cam.splice(i,1);continue;}
-      camDamlaCiz(c,d.x,d.y,d.r,d.a*yogunluk);
-    }
-    if(simsek&&yogunluk>.7&&t>sonraki){
-      parladi=t;sonraki=t+8000+Math.random()*13500;
-    }
-    const yas=t-parladi;
-    parlama.style.opacity=simsek&&yas<360?String(.18*Math.sin(Math.PI*yas/360)):"0";
     raf=requestAnimationFrame(ciz);
   }
-  el.hidden=true;
-  function ayarla(siddet,gok,karYagiyor){
-    if(kar!==karYagiyor){
-      kar=karYagiyor;cam=[];zemin=[];karTaneleri=[];damlalar=[];
-    }
-    if(gok&&!simsek)sonraki=performance.now()+5000;
-    hedef=siddet;simsek=gok;
-    document.body.classList.toggle("is-raining",hedef>0&&!kar);
-    document.body.classList.toggle("is-snowing",hedef>0&&kar);
-    if(!gok)parlama.style.opacity="0";
-    baslat();
+  function ayarla(yeni,seviye){
+    yogunluk=seviye;
+    if(tur===yeni)return;
+    tur=yeni;parcalar=[];once=0;
+    cancelAnimationFrame(raf);raf=0;el.hidden=true;cam.hidden=true;
+    document.body.classList.toggle("is-raining",tur==="yagmur");
+    document.body.classList.toggle("is-snowing",tur==="kar");
+    if(tur&&!document.hidden)raf=requestAnimationFrame(ciz);
   }
-  window.addEventListener("resize",()=>{if(!el.hidden)boyut()});
-  document.addEventListener("visibilitychange",baslat);
-  hareketTercihi.addEventListener("change",baslat);
-  new MutationObserver(baslat).observe(document.documentElement,{attributes:true,attributeFilter:["data-hafif"]});
-  new MutationObserver(baslat).observe(kasaEkrani,{attributes:true,attributeFilter:["class"]});
+  cam.addEventListener("webglcontextlost",e=>{e.preventDefault();glCiz=null;});
+  cam.addEventListener("webglcontextrestored",()=>{glCiz=undefined;});
+  document.addEventListener("visibilitychange",saatlikYagisiUygula);
   return {ayarla};
 }
+
 function camDamlaCiz(c,x,y,r,alfa){
   c.save();c.translate(x,y);c.scale(1,1.13);c.globalAlpha=alfa;
   const g=c.createRadialGradient(0,r*.26,r*.08,0,0,r);
@@ -2068,7 +2279,8 @@ function havaTamEkranDoldur(d){
   const simdi = d.current;
   $("#hte-konum").textContent=havaYer+" · "+simdi.time.slice(11,16);
   const gunduzMu = simdi.is_day===1;
-  const [ikon, aciklama] = havaKodEtiket(simdi.weather_code, gunduzMu);
+  const kod=saatinKodu(d);
+  const [ikon, aciklama] = kod===null?["📡","Saatlik tahmin bekleniyor"]:havaKodEtiket(kod, gunduzMu);
   $("#hte-ikon").textContent = ikon;
   $("#hte-sicaklik").textContent = Math.round(simdi.temperature_2m)+"°";
   $("#hte-aciklama").textContent = aciklama;
@@ -2084,7 +2296,7 @@ function havaTamEkranDoldur(d){
   const saatKap=$("#hte-saatlik"), saatler=d.hourly;
   const eskiKaydirma=saatKap.scrollLeft;
   saatKap.replaceChildren();
-  const ilk=saatler?.time?.findIndex(t=>t>=simdi.time.slice(0,13)+":00")??-1;
+  const ilk=saatler?.time?.findIndex(t=>t>=yerelTahminSaati(d))??-1;
   if(ilk<0)saatKap.textContent="Saatlik tahmin alınamadı.";
   else for(let i=ilk;i<Math.min(ilk+24,saatler.time.length);i++){
     const hucre=document.createElement("div");hucre.className="hava-saat";
@@ -2542,7 +2754,7 @@ async function tumDonemOzeti(){
   }
   const aylar = {};
   gSnap.forEach(doc=>{
-    const v = doc.data(), ay = doc.id.slice(0,7);
+    const v = {...doc.data(),id:doc.id}, ay = doc.id.slice(0,7);
     if(!aylar[ay]) aylar[ay] = {hak:0, alinan:0, gun:0, mesai:0, arti:0};
     aylar[ay].hak    += girdiKazanc(v);
     aylar[ay].gun    += girdiGun(v);
@@ -2721,7 +2933,7 @@ async function mutabakatDurumCiz(){
             await db.collection("mutabakat").doc(m.id).update({
               aylar: dz.aylar,
               gunSayisi: dz.toplam.gun,
-              yevmiye: Number(ayarlar.yevmiye) || 0,
+              yevmiye: 0,
               hakedis: dz.toplam.hak,
               alinan: dz.toplam.alinan,
               kalan: dz.toplam.kalan
@@ -2764,7 +2976,7 @@ async function mutabakatDurumCiz(){
               artiSaf: t.artiSaf || 0,
               yevmiyeToplam: t.yevmiyeToplam || 0,
               artiToplam: t.artiToplam || 0,
-              yevmiye: Number(ayarlar.yevmiye) || 0,
+              yevmiye: donemTekYevmiye(),
               hakedis: yeniHak,
               alinan: yeniAlinan,
               kalan: Math.round(t.kalan),
@@ -2957,7 +3169,7 @@ async function mutabakatOlustur(){
        `set()` işlemi `onay:false` yazarak onayı SİLİYORDU ve kullanıcının
        haberi olmuyordu. Artık hiçbir yazma yapılmadan önce soruluyor. */
     {
-      const gy = Number(ayarlar.yevmiye) || 0;
+      const gy = donemYevmiyeMetni(aktifAyAnahtar()+"-01",aktifAyAnahtar()+"-31");
       const gs = t.gunSayisi;
       const gyev = t.yevmiyeToplam;
       const gh = Math.round(t.hakedis);
@@ -2976,7 +3188,7 @@ async function mutabakatOlustur(){
         "Çalışılan gün : " + gs + "\n" +
         ((t.gelmedi||0) > 0 ? "Gelinmeyen gün: " + t.gelmedi + "\n" : "") +
         (gyev !== gs ? "Toplam yevmiye: " + gyev + "\n" : "") +
-        "Günlük yevmiye: " + paraFmt(gy) + "\n" +
+        "Günlük yevmiye: " + gy + "\n" +
         (ga > 0
           ? "Hakediş       : " + paraFmt(gh) + "\n" +
             "Alınan        : " + paraFmt(ga) + "\n" +
@@ -2987,9 +3199,7 @@ async function mutabakatOlustur(){
             "GENEL TOPLAM  : " + paraFmt(gk + oncekiKalanTutar) + "\n"
           : "") +
         "──────────────────────\n" +
-        "Kontrol: " + gyev + " × " + paraFmt(gy) +
-          (gek > 0 ? " + " + paraFmt(gek) + " yol/yemek" : "") +
-          " = " + paraFmt(gyev * gy + gek) + "\n\n" +
+        "Puantaj satırları toplamı: " + paraFmt(gh) + "\n\n" +
         "Doğruysa TAMAM'a bas, gönderilsin.");
       if(!gonder) return;
     }
@@ -3027,7 +3237,7 @@ async function mutabakatOlustur(){
          diye haklı olarak tutarsızlık görüyordu.
          Artık dönemin gerçek ortalaması yazılıyor ve ücretler farklıysa
          bu ayrıca belirtiliyor. */
-      yevmiye: Number(ayarlar.yevmiye) || 0,
+      yevmiye: donemTekYevmiye(),
       hakedis: Math.round(t.hakedis),
       alinan: Math.round(t.alinan),
       kalan: Math.round(t.kalan),
@@ -4312,7 +4522,10 @@ function kisiKazanc(v){
     const s = ka.santiyeler.find(x=>x.id===v.santiyeId);
     if(s){ yev = Number(s.yevmiye)||yev; mes = Number(s.mesaiUcret)||mes; }
   }
-  if(v.uYevmiye!=null) yev = Number(v.uYevmiye)||yev;
+  if(Object.keys(ka.yevmiyeZamlari||{}).some(gun=>gun<=v.id)){
+    const saha=(ka.santiyeler||[]).find(x=>x.id===v.santiyeId);
+    yev=(Number(saha?.yevmiye)||tarihteYevmiye(ka,v.id))*(1+(Number(v.zamOrani)||0));
+  }else if(v.uYevmiye!=null) yev = Number(v.uYevmiye)||yev;
   if(v.uMesai!=null)   mes = Number(v.uMesai)||mes;
   if(v.uEk!=null)      ek  = Number(v.uEk)||0;
   if(v.uSaatU!=null)   sa  = Number(v.uSaatU)||sa;
@@ -6112,13 +6325,12 @@ function aramaCalistir(){
 /* ---------- 🕛 Gün Devri Bekçisi: gece yarısını kaçırma ---------- */
 let bekciSonGun = tarihId(new Date());
 function gunDevriKontrol(){
-  if(gunlukYagmur && gunlukYagmur.gun!==havaGunAnahtari(gunlukYagmur.bolge)){
-    havaKesildi("Yeni günün tahmini bekleniyor");if(navigator.onLine&&!document.hidden)havaYukle(true);
-  }
   const su = tarihId(new Date());
   if(su === bekciSonGun) return;
   const onceki = bekciSonGun;
   bekciSonGun = su;
+  ayarlar.yevmiye=tarihteYevmiye(ayarlar,su);
+  $("#ayar-yevmiye").value=ayarlar.yevmiye||"";
   try{
     /* Kullanıcı eski "bugünün ayında" geziniyorduysa görünümü yeni güne taşı */
     const o = new Date(onceki + "T12:00:00");
@@ -6658,9 +6870,9 @@ async function anaYukle(){
       sonYediGun.push(tarihId(d2));
     }
     const islenenSon7 = [];
-    let bugunIsli = false, bugunVeri = null, bugunKazanc = 0;
+    let bugunIsli = false;
     gSnap.forEach(doc=>{
-      const v = doc.data();
+      const v = {...doc.data(),id:doc.id};
       const k = girdiKazanc(v);
       hakedis += k;
       { const ay7 = doc.id.slice(0,7); aylikHak[ay7] = (aylikHak[ay7]||0) + k; }
@@ -6679,7 +6891,7 @@ async function anaYukle(){
         haftaMesaiYev += mesaiYevMik(v);
       }
       if(sonYediGun.indexOf(doc.id) > -1) islenenSon7.push(doc.id);
-      if(doc.id === bugunId2){ bugunIsli = true; bugunVeri = v; bugunKazanc = k; }
+      if(doc.id === bugunId2){ bugunIsli = true; }
       gunToplam += girdiGun(v);
       /* Yeni kayıtlarda mesai yevmiye katı, eskilerde saat. İkisi ayrı
          birim olduğu için yevmiye katları artı toplamına ekleniyor,
@@ -6700,7 +6912,6 @@ async function anaYukle(){
     $("#ana-haftalik-tutar").textContent=gizliMod?"••••":paraFmt(haftaHak);
     sirketOzet = {hakedis, alinan};
     asistanVeri = {buAyHak, buAyGun, buAyMesai};
-    bugunKazancCiz(bugunVeri, bugunKazanc);
     hedefCiz({hakedis: buAyHak}, "ana-hedef-kart", "ana-hedef-icerik");
     /* Not: "Bekleyen aylar" artık Ana ekranda ayrı bir kart değil — tüm aylar
        (ödenmiş/ödenmemiş) artık kendi detaylı hesap kartlarıyla "Maaşlar"
@@ -6907,48 +7118,72 @@ async function anaYukle(){
 /* ---------- Ücret çözümleme (zam geçmişi desteği) ----------
    Her gün kaydına, kaydedildiği andaki ücretler işlenir (uYevmiye, uMesai, uEk).
    Böylece zam alınca eski aylar eski ücretten hesaplanmaya devam eder. */
+function tarihteYevmiye(profil, tarih){
+  let tutar=Number(profil.temelYevmiye ?? profil.yevmiye)||0, son="";
+  for(const [gun,deger] of Object.entries(profil.yevmiyeZamlari||{})){
+    if(gun<=tarih && gun>son && Number.isFinite(deger) && deger>0){
+      son=gun;tutar=deger;
+    }
+  }
+  return tutar;
+}
+
+function zamFormunuKur(){
+  const ac=$("#zam-tanimla"), panel=$("#zam-alan"), tarih=$("#zam-baslangic"), yeni=$("#zam-yeni"), bilgi=$("#zam-durum");
+  ac.addEventListener("click",()=>{
+    panel.hidden=!panel.hidden;
+    ac.setAttribute("aria-expanded",String(!panel.hidden));
+    if(!panel.hidden){tarih.value=tarihId(new Date());yeni.value="";bilgi.textContent="";tarih.focus();}
+  });
+  $("#zam-kaydet").addEventListener("click",async e=>{
+    const gun=tarih.value,tutar=yeni.valueAsNumber,dugme=e.currentTarget;
+    if(!tarih.checkValidity()||!gun||!yeni.checkValidity()||!Number.isFinite(tutar)){
+      bilgi.textContent="Başlangıç tarihini ve yeni günlük yevmiyeyi gir.";return;
+    }
+    const ref=kokRef();
+    dugme.disabled=true;
+    try{
+      await db.runTransaction(async tx=>{
+        const belge=await tx.get(ref), profil=belge.data()||{};
+        const zamlar=profil.yevmiyeZamlari || {};
+        if(zamlar[gun]===tutar)return;
+        if(zamlar[gun]!=null)throw Error("Bu tarihe daha önce zam kaydedilmiş.");
+        if(!(profil.yevmiye>0))throw Error("Önce mevcut günlük yevmiyeni ayarlardan kaydet.");
+        if(tutar<=tarihteYevmiye(profil,gun))throw Error("Yeni yevmiye o tarihte geçerli ücretten yüksek olmalı.");
+        const sonraki=Object.keys(zamlar).sort().find(id=>id>gun);
+        if(sonraki&&zamlar[sonraki]<=tutar)throw Error("Bu tutar sonraki tarihte kayıtlı zamma eşit veya ondan yüksek.");
+        tx.update(ref,{yevmiyeZamlari:{...zamlar,[gun]:tutar}});
+      });
+      bilgi.textContent=tarihFormatla(gun)+" itibarıyla günlük yevmiye "+paraFmt(tutar)+".";
+    }catch(hata){bilgi.textContent=hata.message||"Zam kaydedilemedi.";}
+    finally{dugme.disabled=false;}
+  });
+}
+
+function donemUcretleri(bas,son){
+  const ucretler=new Set();
+  for(const [gun,kayit] of Object.entries(girdiler)){
+    if(gun>=bas&&gun<=son&&girdiGun(kayit)>0&&kayit.durum!=="saatlik")ucretler.add(oranBul(kayit).yev);
+  }
+  if(!ucretler.size)ucretler.add(tarihteYevmiye(ayarlar,bas));
+  return [...ucretler].sort((a,b)=>a-b);
+}
+
+function donemYevmiyeMetni(bas,son){
+  return donemUcretleri(bas,son).map(paraFmt).join(" / ");
+}
+function donemTekYevmiye(){
+  const ay=aktifAyAnahtar(), ucretler=donemUcretleri(ay+"-01",ay+"-31");
+  return ucretler.length===1?ucretler[0]:0;
+}
+
 function oranBul(v){
   if(!v) v = {};   /* bozuk kayıtta çökme (0.1.1.9) */
-  let yev = ayarlar.yevmiye, mes = ayarlar.mesaiUcret, ek = ayarlar.ekGunluk||0, sa = ayarlar.saatUcret||0;
+  let yev = tarihteYevmiye(ayarlar,v.id||tarihId(new Date())), mes = ayarlar.mesaiUcret, ek = ayarlar.ekGunluk||0, sa = ayarlar.saatUcret||0;
   if(v.santiyeId){
     const s = (ayarlar.santiyeler||[]).find(x=>x.id===v.santiyeId);
     if(s){ yev = Number(s.yevmiye)||yev; mes = Number(s.mesaiUcret)||mes; }
   }
-  /* ÜCRET KAYNAĞI (0.1.2.4 — kökten değişti)
-     ─────────────────────────────────────────────────────────────────
-     ESKİDEN: her gün, işlendiği andaki ücretle "mühürleniyordu" ve
-     hesap o mühürden yapılıyordu. Yevmiye zamlandığında eski günler
-     eski ücretten kaldığı için toplam düşük çıkıyordu:
-       28,5 gün × 2.500 = 71.250 beklenirken 52.500 görünüyordu.
-
-     Kullanıcı (yevmiyeli inşaat işçisi) haklı olarak şunu söyledi:
-     "Günlük yevmiyem kaç TL ise onunla çarpacaksın."
-     Yevmiyeli çalışan için hesap budur — gün × yevmiye. Mühürlü eski
-     ücretle hesaplamak ne beklentiye ne de patronla yapılan konuşmaya
-     uyuyor; belgede rakamlar tutmuyor.
-
-     ARTIK: AYARLARDAKİ GÜNCEL YEVMİYE esas alınıyor.
-     Mühürlü değerler (uYevmiye vb.) kayıtta DURUYOR — silinmediler,
-     geçmişte ne olduğunu görmek gerekirse duruyorlar — ama hesaba
-     girmiyorlar.
-
-     Tek istisna: ŞANTİYE ücreti. Farklı şantiyede farklı yevmiye
-     alınıyorsa o şantiyenin ücreti geçerli (yukarıda uygulandı).
-     ───────────────────────────────────────────────────────────────── */
-  /* PAZAR / BAYRAM ZAMMI GERİ GELDİ (0.1.3.6)
-     ─────────────────────────────────────────────────────────────────
-     0.1.2.4'te hesap "mühürlü ücret" yerine "güncel yevmiye"ye geçti.
-     Doğru karardı, ama zam oranı da mühürde duruyordu (uYevmiye zaten
-     zamlı yazılıyordu). Mühür yok sayılınca PAZAR VE BAYRAM ZAMMI DA
-     SESSİZCE KAYBOLDU: pazar çalışan işçi düz yevmiye alıyordu.
-
-     Kaydın kendi üstünde duran `zamOrani` alanı hâlâ doğru (her gün
-     kaydedilirken guncelOranlar() yazıyor). Artık güncel ücretler bu
-     oranla çarpılıyor. Böylece hem "güncel yevmiye" kuralı korunuyor
-     hem de zam geri geliyor.
-
-     Zam ayarı 0 ise bu çarpan 1'dir, yani hiçbir şey değişmez.
-     ───────────────────────────────────────────────────────────────── */
   const zc = 1 + (Number(v.zamOrani)||0);
   yev *= zc; mes *= zc; sa *= zc;
 
@@ -7081,7 +7316,7 @@ function guncelOranlar(santiyeId, id){
   const z = zamOrani(id);
   const c = 1 + z.oran;
   const s = (ayarlar.santiyeler||[]).find(x=>x.id===santiyeId);
-  const yev = s ? (Number(s.yevmiye)||ayarlar.yevmiye) : ayarlar.yevmiye;
+  const yev = Number(s?.yevmiye)||tarihteYevmiye(ayarlar,id);
   const mes = s ? (Number(s.mesaiUcret)||ayarlar.mesaiUcret) : ayarlar.mesaiUcret;
   return {
     uYevmiye: yev * c,
@@ -7972,7 +8207,7 @@ function modalKazancGuncelle(){
       parcaMiktar: sayi($("#gun-parca-miktar").value, true)||0,
       geceYev: sayi($("#gun-gece-mesai").value, true)||0,
       santiyeId: secId,
-      ...guncelOranlar(secId, modalTarih)
+      ...guncelOranlar(secId, modalTarih), id:modalTarih
     };
     if(saatlikMod) temp.saat = sayi($("#gun-saat").value, true)||0;
     const toplam = girdiKazanc(temp);
@@ -8095,40 +8330,6 @@ function hedefCiz(t, kartId, icerikId){
     '<div style="font-size:13px;color:var(--soluk);margin-top:8px">'+
     (kaldi>0 ? 'Gaza devam 💪' : '🎉 Hedefi geçtin, helal olsun usta!')+'</div>';
 }
-/* ---------- 📅 Ana ekran: bugünkü kazanç kartı ---------- */
-function bugunKazancCiz(v, kazanc){
-  const kart = $("#bugun-kazanc-kart"), icerik = $("#bugun-kazanc-icerik");
-  if(!kart || !icerik) return;
-  if(!v){
-    icerik.innerHTML = '<div style="color:var(--soluk);font-size:13.5px">Bugün henüz işlemedin — "Bugünü işle"ye dokun 👆</div>';
-    return;
-  }
-  /* Ana ekrandaki "bugün" satırı yeni mesai sistemini de göstermeli.
-     0.1.1.1'de bu değişken kullanıma sokulmuş ama TANIMI eklenmemişti;
-     `mesaiYaziB is not defined` hatası ana ekran çizimini komple
-     durduruyordu — bakiye, bugün kartı ve altındaki her şey boş
-     kalıyordu (0.1.1.7'de bulundu). */
-  const mesai = mesaiSaatMik(v);
-  const mYevB = mesaiYevMik(v);
-  const mesaiYaziB = mYevB > 0
-    ? (function(){
-        const t = Math.floor(mYevB), b = (mYevB - t) >= 0.5;
-        return " · +" + ((t <= 3 ? "X".repeat(t) : t + "X") + (b ? "/" : "") || "/") + " mesai";
-      })()
-    : (mesai > 0 ? " · " + String(mesai).replace(".", ",") + " saat mesai" : "");
-  /* DÜZELTME: bu satır iki yan yana öğeli bir flex'ti ve hiçbirinde esneme
-     koruması yoktu. `.kart` içinde `overflow-x:hidden` olduğu için, sol metin
-     uzayınca (örn. "Yarım gün · 3,5 saat mesai") sağdaki TUTAR kırpılıyordu —
-     yani kullanıcı o gün ne kazandığını göremiyordu. Artık:
-       • sol metin daralabiliyor ve gerekirse "…" ile kısalıyor (min-width:0)
-       • tutar asla daralmıyor (flex-shrink:0) — para her zaman tam görünür */
-  icerik.innerHTML =
-    '<div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px">'+
-    '<span style="font-size:13.5px;color:var(--soluk);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+girisEtiket(v)+mesaiYaziB+'</span>'+
-    '<span style="font-family:\'Saira Condensed\';font-size:26px;font-weight:800;color:var(--sari);flex-shrink:0;white-space:nowrap">'+gizliPara(kazanc)+'</span>'+
-    '</div>';
-}
-
 /* ---------- 🕓 Bekleyen aylar: geçmiş her ayın "hâlâ ödenmemiş" kısmı ---------- */
 /* Not: "bekleyenAylarCiz" (eski Ana ekran kartı) kaldırıldı — yerini "Maaşlar" ekranı aldı. */
 
@@ -8140,7 +8341,7 @@ function maaslarListCiz(){
   if(!gSnap || !oSnap){ ul.innerHTML = '<div class="bos-mesaj">Yükleniyor...</div>'; return; }
   const aylar = {};
   gSnap.forEach(doc=>{
-    const v = doc.data(), ay = doc.id.slice(0,7);
+    const v = {...doc.data(),id:doc.id}, ay = doc.id.slice(0,7);
     if(!aylar[ay]) aylar[ay] = {hak:0, alinan:0, gun:0, mesai:0, odemeler:[], gunler:[]};
     const kazanc = girdiKazanc(v);
     aylar[ay].hak += kazanc;
@@ -8344,7 +8545,7 @@ async function ayaGecVeBekle(yil, ay){
       .where(firebase.firestore.FieldPath.documentId(), "<=", son)
       .get();
     const gecici = {};
-    qs.forEach(doc=> gecici[doc.id] = doc.data());
+    qs.forEach(doc=> gecici[doc.id] = {...doc.data(),id:doc.id});
     girdiler = gecici;
   }catch(e){ /* sorgu başarısızsa dinleyici yine de kurulacak */ }
   ayiYukle();   /* canlı dinleyiciyi de kur */
@@ -8378,7 +8579,7 @@ async function ayDetayPaylas(tur){
         .where(firebase.firestore.FieldPath.documentId(), "<=", son)
         .get();
       gecici = {};
-      qs.forEach(doc=> gecici[doc.id] = doc.data());
+      qs.forEach(doc=> gecici[doc.id] = {...doc.data(),id:doc.id});
     }
     const odemeListesi = await ayOdemeleriniKesinGetir(yy + "-" + pad(aa));
     const masrafListesi = ayDegisti ? await ayMasraflariniKesinGetir(yy, aa) : masraflar;
@@ -8445,12 +8646,12 @@ async function ozetDetayYukle(){
     const kiyasOnEk = (aktifYil-1) + "-" + pad(aktifAy+1);   // geçen yılın aynı ayı
     let kGun = 0, kMesai = 0, kHak = 0;
     gSnap.forEach(doc=>{
-      const v = doc.data(), ayKey = doc.id.slice(0,7);
+      const v = {...doc.data(),id:doc.id}, ayKey = doc.id.slice(0,7);
       gun += girdiGun(v);
       mesai += mesaiSaatMik(v);
       const h = girdiKazanc(v);
       hakedis += h;
-      const uy = Number(v.uYevmiye)||0;
+      const uy = oranBul(v).yev;
       if(uy>0) yevGecmis.push({id:doc.id, yev:uy});
       const sAd = String(v.santiye||"").trim();
       if(sAd && h>0) santiyeHak[sAd] = (santiyeHak[sAd]||0) + h;
@@ -8595,7 +8796,7 @@ async function csvIndir(){
     let csv = "\uFEFFTarih;Tur;Durum/Aciklama;Mesai Saat;Tutar TL;Santiye;Not\n";
     const satirlar = [];
     gSnap.forEach(doc=>{
-      const v = doc.data();
+      const v = {...doc.data(),id:doc.id};
       satirlar.push([doc.id, "Puantaj", girisEtiket(v), (Number(v.mesaiYev)||0) > 0 ? gunIsaret(v).mesai : (v.mesai||0), girdiKazanc(v), v.santiye||"", v.not||""]);
     });
     oListe.forEach(v=>{
@@ -8724,7 +8925,7 @@ async function yedekAl(){
          ve indirme sonrası bildirimde de söyleniyor. */
       fotograflarDahilMi: false
     };
-    gSnap.forEach(doc=> yedek.girdiler[doc.id] = doc.data());
+    gSnap.forEach(doc=> yedek.girdiler[doc.id] = {...doc.data(),id:doc.id});
     oSnap.forEach(doc=> yedek.odemeler[doc.id] = doc.data());
     bSnap.forEach(doc=> yedek.borclar[doc.id] = doc.data());
     cSnap.forEach(doc=> yedek.cuzdan[doc.id] = doc.data());
@@ -8845,7 +9046,7 @@ function isiHaritaCiz(gunKazanc){
     const aylik = Array.from({length:12}, ()=>({gun:0,mesai:0,hak:0,alinan:0}));
     const gunKazanc = {};
     gSnap.forEach(doc=>{
-      const ay = Number(doc.id.slice(5,7))-1, v=doc.data();
+      const ay = Number(doc.id.slice(5,7))-1, v={...doc.data(),id:doc.id};
       aylik[ay].gun += girdiGun(v);
       aylik[ay].mesai += Number(v.mesai)||0;
       const kz = girdiKazanc(v);
@@ -8900,7 +9101,7 @@ function isiHaritaCiz(gunKazanc){
         det.innerHTML = '<td colspan="6">'+
           /* Gün başı ortalama kaldırıldı (0.1.3.4) — yerine günlük
              yevmiye ve gün sayısı gösteriliyor, hesap açık olsun. */
-          '📌 ' + a.gun + ' gün × ' + paraFmt(Number(ayarlar.yevmiye)||0) +
+          '📌 ' + a.gun + ' gün · Hakediş '+paraFmt(a.hak) +
           (a.mesai>0 ? ' · Mesai: <b>'+a.mesai+' saat</b>' : '')+
           ' · Kalan: <b>'+paraFmt(a.hak-a.alinan)+'</b>'+
           ' &nbsp; <button class="eksik-cip" data-git="'+i+'">📅 '+AYLAR[i]+' takvimine git</button></td>';
@@ -9656,7 +9857,7 @@ function pdfBlobOlustur(gBas, gSon){
     y += 12;
   }
   const ucretSatiri = [];
-  if(Number(ayarlar.yevmiye)>0)    ucretSatiri.push("Günlük yevmiye: "+paraFmt(ayarlar.yevmiye));
+  if(Number(ayarlar.yevmiye)>0) ucretSatiri.push("Yevmiye: "+donemYevmiyeMetni(aktifAyAnahtar()+"-"+pad(t.gBas),aktifAyAnahtar()+"-"+pad(t.gSon)));
   if(Number(ayarlar.saatUcret)>0)  ucretSatiri.push("Saat ücreti: "+paraFmt(ayarlar.saatUcret));
   if(Number(ayarlar.mesaiUcret)>0) ucretSatiri.push("Mesai saati: "+paraFmt(ayarlar.mesaiUcret));
   if(ucretSatiri.length){ doc.text(ucretSatiri.join("   ·   "), solX, y); y += 12; }
@@ -9956,7 +10157,7 @@ function isVerileriHesapla(is, aySecim){
     if(aySon < son) son = aySon;
   }
   const girdilerHarita = {};
-  if(tumGirdilerQS) tumGirdilerQS.forEach(d=>{ girdilerHarita[d.id] = d.data(); });
+  if(tumGirdilerQS) tumGirdilerQS.forEach(d=>{ girdilerHarita[d.id] = {...d.data(),id:d.id}; });
   const gunler = [];
   let gunSayisi=0, mesaiToplam=0, mesaiYevToplam=0, hakedis=0;
   const d = new Date(bas+"T12:00:00");
@@ -10340,7 +10541,7 @@ function yilPdfBlobOlustur(){
      tumGirdilerQS/tumOdemelerQS (tüm zamanların önbelleğe alınmış canlı verisi)
      kullanılıyor — ay değiştirmeye/yeniden sorgu atmaya gerek kalmadan. */
   const girdilerHarita = {};
-  if(tumGirdilerQS) tumGirdilerQS.forEach(d=>{ girdilerHarita[d.id] = d.data(); });
+  if(tumGirdilerQS) tumGirdilerQS.forEach(d=>{ girdilerHarita[d.id] = {...d.data(),id:d.id}; });
   const tumOdemeListesi = odemeKaynakListe;
 
   aylarPdf.forEach(ayOzet=>{
@@ -10509,7 +10710,7 @@ function modalAc(id){
   const secAlan = $("#alan-santiye-sec"), sec = $("#gun-santiye-sec");
   if(ayarlar.santiyeler.length){
     secAlan.classList.remove("gizli");
-    sec.innerHTML = '<option value="">Varsayılan ücret ('+paraFmt(ayarlar.yevmiye)+')</option>' +
+    sec.innerHTML = '<option value="">Varsayılan ücret ('+paraFmt(tarihteYevmiye(ayarlar,id))+')</option>' +
       ayarlar.santiyeler.map(s=> '<option value="'+s.id+'">'+esc(s.ad)+' ('+paraFmt(s.yevmiye)+')</option>').join("");
     let hedefSec = v.santiyeId || "";
     if(!girdiler[id]){ try{ hedefSec = localStorage.getItem("sonSantiye")||""; }catch(e){} }
@@ -13585,10 +13786,6 @@ document.addEventListener("DOMContentLoaded", ()=>{
   $("#btn-ana-not").addEventListener("click", ()=>{
     document.querySelector('[data-goruntu="notlar"]').click();
   });
-  $("#btn-takvim-ac").addEventListener("click", ()=>{
-    document.querySelector('[data-goruntu="puantaj"]').click();
-  });
-
   /* Gizlilik modu (göz) */
   try{ gizliMod = localStorage.getItem("gizli")==="1"; }catch(e){}
   $("#btn-goz").addEventListener("click", ()=>{
@@ -13661,7 +13858,6 @@ document.addEventListener("DOMContentLoaded", ()=>{
      satırda beklenmedik bir hata olsa bile) yine de çalışır — çok daha sağlam. */
   document.addEventListener("click", e=>{
     if(e.target.closest("#btn-hava-menu")){ cekmeceAc(false); havaTamEkranAc(); return; }
-    if(e.target.closest("#hava-uyari-satir")){ havaTamEkranAc(); return; }
     if(e.target.closest("#btn-hava-kapat")){ $("#hava-tam-ekran").classList.add("gizli"); return; }
   });
   $("#btn-ay-detay-odeme-ekle").addEventListener("click", ()=>{
@@ -13882,7 +14078,7 @@ document.addEventListener("DOMContentLoaded", ()=>{
       const duzgunYev = (a.yevmiye>0 && a.yevmiye<100) ? Math.round(a.yevmiye*1000) : (Number(a.yevmiye)||0);
       const gSnap = await kokRef().collection("girdiler").get();
       gSnap.forEach(doc=>{
-        const v = doc.data();
+        const v = {...doc.data(),id:doc.id};
         if(v.uYevmiye==null) return;
         const u = Number(v.uYevmiye)||0;
         if(u>0 && u<100)
@@ -13925,13 +14121,14 @@ document.addEventListener("DOMContentLoaded", ()=>{
     if(g) g.classList.toggle("gizli", tipEl.value !== "saatlik");
   });
 
+  zamFormunuKur();
   $("#btn-ayar-kaydet").addEventListener("click", async ()=>{
     try{
       await kokRef().set({
         /* Ücret ayarları en kritik alanlar: yanlış girilen bir yevmiye
            TÜM geçmiş hesabı bozar (yeni kayıtlar bu orandan mühürlenir).
            Bu yüzden burada da sınır var. */
-        yevmiye: sinirla(sayi($("#ayar-yevmiye").value), SINIR.yevmiye, "Günlük yevmiye", "TL"),
+        ...(ayarlar.temelYevmiye>0 ? {} : {yevmiye:sinirla(sayi($("#ayar-yevmiye").value),SINIR.yevmiye,"Günlük yevmiye","TL")}),
         mesaiUcret: sinirla(sayi($("#ayar-mesai").value), SINIR.yevmiye, "Mesai ücreti", "TL"),
         ekGunluk: sinirla(sayi($("#ayar-ek").value), SINIR.yevmiye, "Ek günlük", "TL"),
         saatUcret: sinirla(sayi($("#ayar-saat").value), SINIR.yevmiye, "Saat ücreti", "TL"),
@@ -14997,7 +15194,7 @@ async function taniCalistir(){
     const eksikEkran=ekranlar.filter(e=> !document.getElementById("goruntu-"+e));
     taniYaz(eksikEkran.length?"hata":"ok","Ekranlar", eksikEkran.length?"EKSİK: "+eksikEkran.join(", "):ekranlar.length+" ekranın hepsi mevcut");
 
-    const zorunlu=["sirket-bakiye","sirket-alt","kur-satir","bugun-kazanc-icerik","hafta-serit",
+    const zorunlu=["sirket-bakiye","sirket-alt","kur-satir","ana-haftalik-tutar","hafta-serit",
       "tahmin-kart","takvim","ay-ad","liste-odemeler","liste-masraflar","liste-borclar",
       "liste-beklenen","liste-notlar","liste-isciler","liste-ekip-ozet","ozet-grid","liste-maaslar",
       "toast","bildirim-kutusu","liste-sirket-hareket","liste-santiyeler","yenilik-tam","is-detay-icerik"];

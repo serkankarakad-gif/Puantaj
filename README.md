@@ -1,6 +1,6 @@
 # Puantaj Defterim
 
-**Sürüm 0.1.6.15** · Telefon ve masaüstü tarayıcıda çalışan şantiye puantaj defteri.
+**Sürüm 0.1.6.17** · Telefon ve masaüstü tarayıcıda çalışan şantiye puantaj defteri.
 
 ## Puantajı kullanma
 
@@ -22,7 +22,7 @@ E-postan ve parolanla giriş yap. Açık bir hesap algılandığında hesabı se
 
 Kredi kartlarım bölümünde bankanı elle seçebilir veya ilk 6 ya da 8 haneden öneri alabilirsin. Bankayı ve kart adını kontrol et. İstersen kartı ayırt etmek için son dört haneyi ekle. Karta dokunarak arka yüzünde borcu görebilirsin. Kayıtlı karttan ödeme işlemek için internet bağlantısı gerekir. Kart ödemeleri puantaj avanslarından bağımsızdır.
 
-Üst çubuk konumu, güncel sıcaklığı, hava durumunu ve verinin saatini gösterir. Konum kullanılamazsa Samsun için alınan veri “Varsayılan” etiketiyle gösterilir. Uygulama öndeyken cihazdan alınan son konum saniyede bir değerlendirilir. Yaklaşık bir kilometre yer değiştirince ve aynı yerde on dakikada bir hava verisi yenilenir. Güncel kar yağışında ana ekrana ve puantaj formuna kar taneleri düşer. Yağışla birlikte damlalar, fırtına kodunda hafif bir şimşek efekti görünür. Efektler için cihazın hareket tercihine ve uygulamadaki hafif mod ayarına uyulur.
+Ana ekrandaki haftalık tutar pazartesiden bugüne işlenen kazançları toplar. Hava menüsünde konum ve saatlik tahmin görünür. Ekran efekti telefonun ya da elle seçilen Türkiye konumunun içinde bulunulan saatine uyar. GPS beklenirken uygulama başka bir şehir seçmez.
 
 ## Günlük kullanım
 

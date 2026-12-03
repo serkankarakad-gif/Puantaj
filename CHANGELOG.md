@@ -1,3 +1,11 @@
+## 0.1.6.17
+
+Ana ekran sıkılaştırıldı. Günlük kazanç kartı kaldırıldı ve haftalık çizelge Puantaj’a taşındı. Saydam yağmur ve kar etkin konumun saatlik tahminine bağlandı. Konum alınana kadar başka bir şehir kullanılmaz.
+
+## 0.1.6.16
+
+Tarihli yevmiye zammı, GPS yer adı ve Türkiye içi yer seçimi eklendi. Puantajda hareketi azalt tercihi için daha yavaş yağış ve görülebilir cam damlaları kullanılır.
+
 ## 0.1.6.15 · 2 Aralık 2026
 
 Puantaj ekranında ve gün notu yazarken güncel yağışa göre kar veya yağmur görünür. Uygulama öndeyken cihazın son konumu saniyede bir kontrol edilir. Hava bölgesi değiştiğinde tahmin yenilenir.

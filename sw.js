@@ -1,5 +1,5 @@
 /* Puantaj Defterim — sürümün sayfası, stili ve kodu birlikte devralınır. */
-const SW_SURUM = "0.1.6.15";
+const SW_SURUM = "0.1.6.17";
 const KAPSAM = self.registration.scope;
 const KASA_ON_EK = "puantaj-defter:"+new URL(KAPSAM).pathname+":";
 const KASA = KASA_ON_EK+SW_SURUM;

@@ -10,7 +10,7 @@
   style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;
   font-src 'self' https://fonts.gstatic.com data:;
   img-src 'self' data: https:;
-  connect-src 'self' https://*.googleapis.com https://*.gstatic.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebasedatabase.app https://*.firebaseapp.com https://*.workers.dev https://api.aladhan.com https://api.allorigins.win https://api.bigdatacloud.net https://api.codetabs.com https://api.open-meteo.com https://api.piped.private.coffee https://api.rss2json.com https://corsproxy.io https://finans.truncgil.com https://inv.nadeko.net https://invidious.nerdvpn.de https://open.er-api.com https://pipedapi.adminforge.de https://pipedapi.kavin.rocks https://news.google.com https://www.youtube.com https://m.youtube.com https://haberglobal.com https://www.aspor.com.tr https://www.cnnturk.com https://www.haberturk.com https://www.tgrthaber.com https://www.trthaber.com https://drive.google.com https://maps.google.com https://cdn.jsdelivr.net https://tessdata.projectnaptha.com;
+  connect-src 'self' https://*.googleapis.com https://*.gstatic.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebasedatabase.app https://*.firebaseapp.com https://*.workers.dev https://api.aladhan.com https://api.allorigins.win https://api.bigdatacloud.net https://api.codetabs.com https://api.open-meteo.com https://geocoding-api.open-meteo.com https://api.piped.private.coffee https://api.rss2json.com https://corsproxy.io https://finans.truncgil.com https://inv.nadeko.net https://invidious.nerdvpn.de https://open.er-api.com https://pipedapi.adminforge.de https://pipedapi.kavin.rocks https://news.google.com https://www.youtube.com https://m.youtube.com https://haberglobal.com https://www.aspor.com.tr https://www.cnnturk.com https://www.haberturk.com https://www.tgrthaber.com https://www.trthaber.com https://drive.google.com https://maps.google.com https://cdn.jsdelivr.net https://tessdata.projectnaptha.com;
   frame-src https://www.youtube.com;
   worker-src 'self' blob: https://cdn.jsdelivr.net;
   manifest-src 'self';
@@ -21,7 +21,7 @@
 <meta name="theme-color" content="#191c1e">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Puantaj Defterim — VIP Tam Sistem</title>
-<meta name="application-version" content="0.1.6.15">
+<meta name="application-version" content="0.1.6.17">
 
 <!-- ================= iOS / Safari "Ana ekrana ekle" desteği ================= -->
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -74,7 +74,8 @@
 <link rel="stylesheet" href="style.css">
 <link rel="icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAFmklEQVR4nO2a7YtUZRTAz3meO3Pv3Jlxdh032ATdzLLVkrTW9yTdXgyllCKQTPoaQR8KjCDoL8gvQknRh0hIQUrC2EVUSrfaRZdyE8mI1IK2NfdldubeuXfu85zTh9HdhW3XvdfZvQjz+zxznvN73s55hkH3+3a4mxFxJ3Cn1AXipi4QN3WBuKkLxE1dIG7qAnFTF6gdREAc+ltRBIijjDRNNKWZGdIptE3kkJGNsOMxg20iADgeA7BARAwb42YcYkbAlInClFSh3sseMTz6gBUEPPOY4QSYIZHA85c9Q8Kq1hQwVDyqKEZAMbO1ZAYiRkQziYYpgODXq/6Jc6XTP7knz5f27V7QttL2fGXImRqEE9DEdkp29BQ/ODK0a3P2uTWZp9oy+UYJGtwyaWIp/n9BxubbTKJhSiC+1h909Tmd55yzF9zBUWWbAhFsE2G2txAw2KbQxMd/KB07W2xpTrSvTr/05Lw1D6WkKZVHXoUBQN5aEE0AwEkDk5YEhmv9QVef23mu2HPJGxgKEDGTEgtyhhDg+hThaIUXACAGgdCQkUrTP4Pqk+PDh04U2lpTz7ZlXtiYXdScAIBymaofzqQFCBwcUj29xcOnR7svuQNDCgWmTdGYNQCYCJRmAyKdpGgCAMAAmlgTJBNomQYR/3jR/e5n58CXg2uX2688lXtipS0FKIKO7lJHd7HrF/dKf8AMaetW3gx60oRHkIgoMG7CoDUDQMYWAtH1+Kszo2f7nO4Pl9zTKEeG9ev7/74+rHJpmUsLACTmyXkLhOqp1TTnAmMQAQFLCQ0ZkbXHr6SsLZQ2pLh5GCZ+RQhARCJ2fS44ShPb1uzXgelhBk1AEyaSCLRmMeFuEgIEotJccinQkDKxdXFyy+rMtrb0ihbTc/TM71CoucBtQQSnzH6gGzJy/cP2tjWZta2pFS2mnZUQkFfhmFdgehBBaX58mbVjQ3bLqvSyRUnDFFwhp0zOqDYkEEHYuj7XAl7A77/WtH59Vg2rskfkUsrETINRHFH/FqipQVLIczzX3SgCOB77w8r1OZuRuZzsH9IfHR3c/ObVQydGTFsqHW4PzfUZYAAzgWajoa8Hp3qdo9+OnjxfulHQpTLtbo9Sy+ZUgBkk4sCw+vTI4OedIxeveIGCaitBFESLOdcCqSTuOzhwY0QlEyJtCUQkZqU58gMjhi1UCXh+zmBiYgBmABAIUkZ8V8y1AAAg3uw+EEEK1NVKXFAVxRGaoXgEBCIAexV2PJ1K4iNLrHf3LNi+LuM7JEU4iRgElAbH0wLhvubE8xvnPdOWXrXUSmWk8ijUY7JKDAJZG3duyu3YkF3bauXzCVBc9qhYUFO95qZnTgWEgFKZDr69cPvWHJTJr1CxoASiEBCqgZtIFIHq4Yt2aQBANiXIpaKjExIj5z1G+FYCwQ+4UNRaR7z7FIEQdzQFEwm3AlKg79LLW3MDQ6qjp3R9RKUtYSUFUYhKVIu0xwkngAha8f3NiQNvNf/VH3xxuvBZ58ifA0HKFLYp+HbNPN5BwZqK0FsIEfwKl0q6OW/se7Xp1P6W9/Y2LV2YHC4p12dDopwUspq3EFAJeGhUBZEK1lREPcSIlYDLvsrPk+/sbXpj1/xjXcWPvx668LvPAI3Z8QyreTuelggtzYkXN89bcm8yqHDIelVTgSqIYEgMFPsFZUjcs61h56bsN93FwydH+/7wNAMiMEPJpeZ8on11+um2zLrlVn5+IohUsKZMo1b/VtGaDYlWWoKiMxfc1sVmQ1aOlnTvb95jD1r5fAKIKz5VAhY1un+q1EygitYsBNop4fukCYQAyxLVvAFRYOgn722pcSWWEgHAcUmIW1vIoWq3XNuBxpiVVmLiT+2TL6UajzW74WefukDc1AXipi4QN3WBuKkLxE1dIG7ueoH/AIP0pI68VEv6AAAAAElFTkSuQmCC"></head>
 <body>
-<canvas id="weatherRainCanvas" aria-hidden="true"></canvas>
+<canvas id="weatherGlassCanvas" hidden aria-hidden="true"></canvas>
+<canvas id="weatherRainCanvas" hidden aria-hidden="true"></canvas>
 <div id="lightningFlash" aria-hidden="true"></div>
 <!-- 0.1.5.4: CDN yüklenmediğinde güvenli hata ekranı; kayıt silme veya giriş atlatma yok. -->
 <div id="pd54-sdk-hata" class="gizli" role="alert" aria-live="assertive">
@@ -441,6 +442,11 @@
   </div>
 </div>
 <div id="ekran-uygulama" class="gizli">
+  <dialog id="hava-yer-dialog" aria-labelledby="hava-yer-baslik"><h2 id="hava-yer-baslik">Hava konumu</h2>
+    <b id="hava-yer-adi">Konum bekleniyor</b><p id="hava-yer-koordinat"></p>
+    <button type="button" class="btn btn-cizgili" id="hava-gps-kullan">Telefonun konumunu kullan</button>
+    <form id="hava-yer-form"><div class="alan"><label for="hava-yer-ara">Türkiye’de il, ilçe veya köy ara</label><input id="hava-yer-ara" type="search" minlength="2" required placeholder="Örn. İlkadım"></div><button class="btn btn-sari">Yer ara</button></form>
+    <div id="hava-yer-liste" aria-live="polite"></div><button class="btn btn-cizgili" type="button" id="hava-yer-kapat">Kapat</button></dialog>
   <dialog id="pdf-gonderim" aria-labelledby="pdf-gonderim-baslik">
     <h2 id="pdf-gonderim-baslik">PDF hazır</h2>
     <p id="pdf-dosya-adi"></p>
@@ -601,9 +607,6 @@
         <div><h2 id="ana-haftalik-baslik">Bu hafta kazandığın</h2><small id="ana-haftalik-tarih">Pazartesiden bugüne</small></div>
         <strong id="ana-haftalik-tutar">—</strong>
       </section>
-      <button type="button" id="hava-uyari-satir" aria-label="Saatlik hava durumunu aç">
-        <span><b id="ana-hava-baslik">Hava durumu</b><small id="ana-hava-detay">Konum ve hava verisi bekleniyor</small></span><span aria-hidden="true">›</span>
-      </button>
       <div class="kart-serit" id="kart-serit">
       <div class="kart-yuva">
       <div class="banka-kart sirket" id="sirket-kart">
@@ -646,18 +649,6 @@
         <button class="btn btn-cizgili" id="btn-ana-avans"><svg class="pd-icon" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h16v14H3z M3 6l13-3v3m0 6h5v4h-5z"></path></svg><span>Avans</span></button>
         <button class="btn btn-cizgili" id="btn-ana-paylas"><svg class="pd-icon" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5 M4 13v7h16v-7"></path></svg><span>Paylaş</span></button>
         <button class="btn btn-cizgili" id="btn-ana-not"><svg class="pd-icon" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h11l3 3v15H5z M8 9h8m-8 4h8m-8 4h5"></path></svg><span>Not yaz</span></button>
-      </div>
-      <div class="kart pd-week" style="padding:13px 14px">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-          <h2 style="margin:0;font-size:17px">Haftalık çizelge</h2>
-          <button id="btn-takvim-ac" style="color:var(--sari);font-weight:600;font-size:13px">Takvimi aç ›</button>
-        </div>
-        <div class="hafta-serit" id="hafta-serit"></div>
-        <div id="tahmin-kart" class="gizli" style="margin-top:12px;background:var(--girdi);border:1.5px solid var(--cizgi);border-radius:12px;padding:11px 14px;font-size:13.5px;line-height:1.6"></div>
-      </div>
-      <div class="kart" id="bugun-kazanc-kart" style="padding:13px 14px">
-        <div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--soluk);font-weight:700">📅 Bugün</div>
-        <div id="bugun-kazanc-icerik" style="margin-top:6px"></div>
       </div>
       <div id="rehber-kart" class="kart gizli" style="border:1.5px solid var(--sari)">
         <div style="display:flex;justify-content:space-between;align-items:center">
@@ -710,7 +701,7 @@
       <div class="vip-kart-ozet"><button type="button" id="kart-ozet-borc"><span>Toplam kart borcu</span><strong>—</strong></button><button type="button" id="kart-ozet-adet"><span>Kayıtlı kart sayısı</span><strong>—</strong></button></div>
       <div class="kart gizli" id="yenilik-kart" style="border-color:var(--sari)">
         <h2>Neler yeni?</h2>
-        <ul style="padding-left:18px;font-size:13.5px;line-height:1.85"><li><b>Sahadaki hava</b> Konumun değiştikçe tahmin yenilenir. Gün notunu yazarken de yağmur damlaları ve kar taneleri görünür.</li><li><b>Saatlik tahmin</b> Menüde önümüzdeki 24 saatin yağış olasılığını görebilirsin.</li><li><b>Haftalık kazanç</b> Ana ekranda pazartesiden bugüne kazandığın tutarı takip edebilirsin.</li></ul>
+        <ul style="padding-left:18px;font-size:13.5px;line-height:1.85"><li>Haftalık kazanç, işlediğin günlerle birlikte güncellenir.</li><li>Haftalık çizelgeyi Puantaj’da bulabilirsin.</li></ul>
         <button class="btn btn-cizgili" id="btn-yenilik-kapat">Süper, kapat</button>
       </div>
       <div class="kart gizli" id="ana-hedef-kart">
@@ -726,6 +717,15 @@
 
     <!-- ===== GÖRÜNÜM: PUANTAJ ===== -->
     <section id="goruntu-puantaj">
+      <div class="kart pd-week" style="padding:13px 14px">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+          <h2 style="margin:0;font-size:17px">Haftalık çizelge</h2>
+        </div>
+        <div class="hafta-serit" id="hafta-serit"></div>
+        <div id="tahmin-kart" class="gizli" style="margin-top:12px;background:var(--girdi);border:1.5px solid var(--cizgi);border-radius:12px;padding:11px 14px;font-size:13.5px;line-height:1.6"></div>
+      </div>
+
+    <button type="button" data-hava-yeri class="konum-satiri"><strong id="puantaj-hava-anlik">Hava durumu</strong><span id="puantaj-hava-konumu">Konum bekleniyor</span><span aria-hidden="true">›</span></button>
       <header class="pd-page-head"><div><span class="pd-overline">Günlük işler</span><h2>Puantaj çizelgesi</h2></div><span class="pd-page-icon"><svg class="pd-icon" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16v15H4z M4 10h16 M8 3v5m8-5v5 M8 14h2m4 0h2m-8 3h2"></path></svg></span></header><div class="kart">
         <div class="aktarma-bar"><div class="defter-secim" role="group" aria-label="Puantaj görünümü"><button type="button" id="btn-ay-gorunumu" aria-pressed="true">Ay</button><button type="button" id="btn-hafta-gorunumu" aria-pressed="false">Hafta</button></div><button type="button" class="eksik-cip" id="btn-takvim-mod">₺ Kazançları göster</button></div>
         <div id="takvim-govde">
@@ -854,7 +854,7 @@
         <div tabindex="0" role="region" aria-label="Önümüzdeki 24 saatin hava tahmini" id="hte-saatlik" style="display:flex;gap:6px;padding-bottom:14px;border-bottom:1px solid rgba(255,255,255,.15);margin-bottom:14px"></div>
         <div style="font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.75;margin-bottom:6px">Önümüzdeki günler</div>
         <div id="hte-gunluk"></div>
-        <p style="font-size:11.5px;opacity:.6;margin-top:16px;text-align:center"><span id="hte-konum"></span> · <a href="https://open-meteo.com/" target="_blank" rel="noopener" style="color:inherit">Open-Meteo</a></p>
+        <p style="font-size:11.5px;opacity:.6;margin-top:16px;text-align:center"><button class="hte-yer" type="button" data-hava-yeri aria-label="Hava konumunu gör veya değiştir"><span id="hte-konum">Hava konumu</span> ›</button> · <a href="https://open-meteo.com/" target="_blank" rel="noopener" style="color:inherit">Open-Meteo</a></p>
       </div>
     </div>
 
@@ -901,10 +901,10 @@
 <div class="kart pd55-panel" id="pd55-panel">
  <header class="pd55-head">
   <div class="pd55-sigil" aria-hidden="true">✦</div>
-  <div><div class="pd55-overline">PUANTAJ DEFTERİM · <span class="surum-otomatik">0.1.6.15</span></div><h2>Veri Kalkanı</h2><p>Güncellemeden önce kontrol et, yedeğini doğrula, riskleri gör.</p></div>
+  <div><div class="pd55-overline">PUANTAJ DEFTERİM · <span class="surum-otomatik">0.1.6.17</span></div><h2>Veri Kalkanı</h2><p>Güncellemeden önce kontrol et, yedeğini doğrula, riskleri gör.</p></div>
  </header>
  <div class="pd55-stats" id="pd55-stats" aria-live="polite">
-  <div><small>Uygulama</small><strong id="pd55-version">0.1.6.15</strong></div>
+  <div><small>Uygulama</small><strong id="pd55-version">0.1.6.17</strong></div>
   <div><small>Bağlantı</small><strong id="pd55-online">Kontrol edilmeli</strong></div>
   <div><small>JSON yedek</small><strong id="pd55-backup-age">Bilinmiyor</strong></div>
  </div>
@@ -938,7 +938,7 @@
 </div>
 
 <div class="kart pd54-denetim" id="pd54-denetim">
-  <div class="pd54-eyebrow">KALİTE MERKEZİ · <span class="surum-otomatik">0.1.6.15</span></div>
+  <div class="pd54-eyebrow">KALİTE MERKEZİ · <span class="surum-otomatik">0.1.6.17</span></div>
   <h2>Uygulama Sağlık Kontrolü</h2>
   <p>Arayüz, sürüm, bağlantı, PIN altyapısı, PDF kaynakları, yedekleme ve çevrimdışı hazırlığı için <strong>salt-okunur</strong> kontroller. Her kontrolün sonucu ayrı gösterilir; Firebase kayıtları yazılmaz veya silinmez.</p>
   <div class="pd54-aksiyonlar"><button type="button" class="btn btn-sari" id="pd54-denetle">Sistem kontrolünü başlat</button><button type="button" class="btn btn-cizgili" id="pd54-rapor" disabled>Raporu indir</button></div>
@@ -1816,6 +1816,14 @@
           <label for="ayar-yevmiye">Günlük yevmiye (TL)</label>
           <input type="text" id="ayar-yevmiye" inputmode="decimal" placeholder="Örn: 1500">
         </div>
+        <button type="button" class="btn btn-cizgili" id="zam-tanimla" aria-controls="zam-alan" aria-expanded="false">Zam ekle</button>
+        <section id="zam-alan" hidden>
+          <div class="alan"><label for="zam-baslangic">Geçerli olduğu ilk gün</label><input type="date" required id="zam-baslangic"></div>
+          <div class="alan"><label for="zam-yeni">Yeni günlük yevmiye (₺)</label><input type="number" inputmode="decimal" min="0.01" max="100000" step="0.01" required id="zam-yeni"></div>
+          <p>Genel yevmiye bu tarihten itibaren uygulanır. Özel şantiye ücretleri kendi ayarlarını kullanır.</p>
+          <button class="btn btn-sari" type="button" id="zam-kaydet">Zammı kaydet</button>
+          <p id="zam-durum" role="status"></p>
+        </section>
         <!-- Saatlik moda özel alanlar: yevmiyeli çalışanda gizleniyor (0.0.9.6).
              Yevmiyeli çalışan bunları görüp kafası karışıyordu, özellikle
              mesai artık yevmiyeden hesaplandığı için. -->
