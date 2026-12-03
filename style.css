@@ -4512,7 +4512,7 @@ main>section:not(.gizli){animation:pd-page-in .23s ease-out both}
  #goruntu-ana>*{grid-column:1/-1;margin-bottom:0}
  #goruntu-ana #kart-serit{grid-column:1;grid-row:2/5}#goruntu-ana #kart-noktalar{grid-column:1;grid-row:5}
  #goruntu-ana .pd-actions{grid-column:2;grid-row:2;margin:0}
- #goruntu-ana .pd-week{grid-column:2;grid-row:3/5}
+ #goruntu-ana .pd-week{grid-column:2;grid-row:4}
  #goruntu-ana .pd-week .hs-gun .gn{font-size:16px}
  #goruntu-ana #bugun-kazanc-kart{grid-column:1}
  #goruntu-ana #pd49-ana-ac{grid-column:1/-1;margin:0}
@@ -4820,8 +4820,6 @@ body.pd-menu-open #pd-menu-kenar,body:has(#hava-tam-ekran:not(.gizli)) #pd-menu-
 .konum-satiri{display:flex;align-items:center;gap:8px;background:var(--kart);color:var(--metin);border:1px solid var(--cizgi);border-radius:12px;width:100%;padding:10px 12px;text-align:left;margin-bottom:8px}.konum-satiri span:first-of-type{flex:1;font-size:12px}.hava-konum-dugme{margin-bottom:10px}
 
 /* Ana ekranda kazanç önceliklidir. Tema ve menü düğmeleri dokunma alanını korur. */
-#ekran-uygulama:has(#goruntu-ana:not(.gizli)) #uygulama-arac-yeri .saha-hava{display:none}
-#ekran-uygulama:has(#goruntu-ana:not(.gizli)) #saha-arac-cubugu{justify-content:flex-end}
 #goruntu-ana .selam-blok{padding-block:7px;margin-bottom:8px}
 #goruntu-ana .selam-blok .buyuk{font-size:clamp(21px,5.3vw,28px);line-height:1.18}
 #goruntu-ana .selam-blok .alt{font-size:12px}
@@ -4840,7 +4838,9 @@ body.pd-menu-open #pd-menu-kenar,body:has(#hava-tam-ekran:not(.gizli)) #pd-menu-
 @media(min-width:720px){
   #goruntu-ana .selam-blok{grid-column:1/-1;grid-row:1}
   #goruntu-ana .saha-hafta{grid-column:1/-1;grid-row:2}
-  #goruntu-ana #kart-serit{grid-column:1;grid-row:3}
-  #goruntu-ana #kart-noktalar{grid-column:1;grid-row:4}
+  #goruntu-ana #kart-serit{grid-column:1;grid-row:3/5}
+  #goruntu-ana #kart-noktalar{grid-column:1;grid-row:5}
   #goruntu-ana .pd-actions{grid-column:2;grid-row:3}
 }
+
+#hava-konum,#hava-anlik{overflow-wrap:anywhere;white-space:normal}

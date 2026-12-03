@@ -1735,7 +1735,6 @@ async function gpsAdiniTamamla(yer){
   if(havaVeriSon){
     havaOzetGoster(havaVeriSon);
     if(!$("#hava-tam-ekran").classList.contains("gizli"))havaTamEkranDoldur(havaVeriSon);
-    $("#hava-konum").textContent=yer.yer+" · "+Math.round(havaVeriSon.current.temperature_2m)+"°C";
   }
   havaAdresYaz(yer);
 }
@@ -1812,7 +1811,7 @@ function konumIzlemeyiBaslat(){
     if(nesil!==konumNesli)return;
     konumBekliyor=false;
     const {latitude:lat,longitude:lon,accuracy:dogruluk}=p.coords;
-    if(Number.isFinite(lat)&&Number.isFinite(lon))sonKonum={lat,lon,dogruluk,yer:"GPS konumu",varsayilan:false};
+    if(Number.isFinite(lat)&&Number.isFinite(lon))sonKonum={lat,lon,dogruluk,yer:"Mevcut konum",varsayilan:false};
   }
   function konumHatasi(e){
     if(nesil!==konumNesli)return;
@@ -1925,7 +1924,8 @@ function havaOzetGoster(d){
   if(!d?.current)return;
   const c=d.current,kod=saatinKodu(d);
   const [ikon,ad]=kod===null?["📡","Saatlik tahmin bekleniyor"]:havaKodEtiket(kod,c.is_day===1);
-  havaCubugu(havaYer+" · "+Math.round(c.temperature_2m)+"°C",ad+" · "+c.time.slice(11,16),ikon,yagmurKodlari.has(kod)?"yagmur":"guncel");
+  const konum=(!sorguKonumu?.elle && havaYer.startsWith("GPS ·"))?"Mevcut konum":havaYer;
+  havaCubugu(konum+" · "+Math.round(c.temperature_2m)+"°C",ad+" · "+c.time.slice(11,16),ikon,yagmurKodlari.has(kod)?"yagmur":"guncel");
   $("#puantaj-hava-anlik").textContent=ad;
   $("#menu-hava-ozet").textContent=ikon+" "+Math.round(c.temperature_2m)+"°";
 }
@@ -1962,6 +1962,8 @@ function camYagmurProgrami(canvas){
       vec2 cell=uv;
       cell.y+=t*.75+noise(floor(uv.x*12.)+21.).x;
       vec2 id=floor(cell*vec2(12.,2.));
+      // Keep whole droplets and their trails together, with the original flow speed.
+      if(noise(id.x*23.47+id.y*109.31+17.).y > .12+.10*intensity) return vec2(0.);
       vec3 n=noise(id.x*35.2+id.y*2376.1);
       vec2 local=fract(cell*vec2(12.,2.))-vec2(.5,0.);
       float x=(n.x-.5)*.74+sin(uv.y*20.+sin(uv.y*19.))*(.5-abs(n.x-.5))*(n.z-.5)*.5;
@@ -1976,6 +1978,7 @@ function camYagmurProgrami(canvas){
       vec2 q=uv*36.;vec2 id=floor(q);
       vec3 n=noise(id.x*107.45+id.y*3543.654);
       float fine=down(.01,.24,length(fract(q)-.5-(n.xy-.5)*.7))*pulse(.09,fract(time*.09+n.z));
+      fine *= step(noise(id.x*39.2+id.y*83.17+3.).y,.055);
       vec2 a=flow(uv*1.15,time*.28),b=flow(uv*1.85+vec2(3.1,1.7),time*.22);
       return vec2(smoothstep(.15,.95,fine*.85+a.x+b.x*.85),max(a.y,b.y));
     }
@@ -1990,7 +1993,7 @@ function camYagmurProgrami(canvas){
       vec3 col=mix(vec3(.66,.84,.95),vec3(.10,.23,.32),shade);
       col=mix(col,vec3(.96,.99,1.),min(1.,shine*2.+rim*.32));
       float alpha=(f.x*.085+f.y*.10+rim*.42+shine*.65*f.x)*(.72+.28*intensity);
-      gl_FragColor=vec4(col,clamp(alpha,0.,.76));
+      gl_FragColor=vec4(col,clamp(alpha*.88,0.,.62));
     }`;
   for(const [kind,source] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]){
     const shader=gl.createShader(kind);
@@ -2078,7 +2081,8 @@ function yagmurKur(){
     if(!c)return;
     c.clearRect(0,0,w,h);
     const hafif=hareketTercihi.matches||document.documentElement.dataset.hafif==="1";
-    const sayi=Math.round(Math.max(15,Math.min(hafif?43:105,w*h/4600))*(.55+.45*yogunluk));
+    const kapasite=Math.max(15,Math.min(hafif?43:105,w*h/4600));
+    const sayi=Math.round(kapasite*(.55+.45*yogunluk)*(tur==="kar"?1:.32));
     if(tur==="kar"){
       karResimleri??=[karResmi(0),karResmi(1),karResmi(2)];
       buz??=kenarBuzu();c.drawImage(buz,0,0);
@@ -13786,6 +13790,10 @@ document.addEventListener("DOMContentLoaded", ()=>{
   $("#btn-ana-not").addEventListener("click", ()=>{
     document.querySelector('[data-goruntu="notlar"]').click();
   });
+  $("#btn-takvim-ac").addEventListener("click", ()=>{
+    document.querySelector('[data-goruntu="puantaj"]').click();
+  });
+
   /* Gizlilik modu (göz) */
   try{ gizliMod = localStorage.getItem("gizli")==="1"; }catch(e){}
   $("#btn-goz").addEventListener("click", ()=>{

@@ -1,3 +1,7 @@
+## 0.1.6.18
+
+Üst hava özeti ve yedi günlük çizelge ana ekrana geri geldi. Damlalar aynı hızda ve daha seyrek akıyor.
+
 ## 0.1.6.17
 
 Ana ekran sıkılaştırıldı. Günlük kazanç kartı kaldırıldı ve haftalık çizelge Puantaj’a taşındı. Saydam yağmur ve kar etkin konumun saatlik tahminine bağlandı. Konum alınana kadar başka bir şehir kullanılmaz.
