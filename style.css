@@ -4855,3 +4855,5 @@ body.pd-menu-open #pd-menu-kenar,body:has(#hava-tam-ekran:not(.gizli)) #pd-menu-
 #hafta-dokumu button,#ekip-izinler button{width:100%;min-height:44px;text-align:left;color:var(--metin);background:var(--kart);border-bottom:1px solid var(--cizgi);padding:8px 12px;overflow-wrap:anywhere;line-height:1.5}
 #goruntu-kisiler details{margin-bottom:14px;font-size:14px;line-height:1.6}
 #ekip-kod{display:block;width:100%;margin:8px 0}
+
+.hava-kaynak{font-size:12px;line-height:1.45;margin:0 0 12px;color:#eff7ff}.hava-saat{flex-basis:100px;min-width:100px}.hava-saat .hava-aralik-gun{font-size:10px;color:#ddeeff}.hava-saat time{white-space:nowrap}

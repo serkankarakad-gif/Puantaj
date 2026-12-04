@@ -1,3 +1,11 @@
+## 0.1.6.21
+
+Saatlik olasılık Open-Meteo zaman damgasında biten aralığa bağlandı. Türkiye saati, tarih, kaynak ve saat aralığı görünür. Cihaza göre seyrek yağış, yük altında detay azaltma ve akıcılık geri geldiğinde kademeli toparlanma eklendi.
+
+## 0.1.6.20
+
+Telefonda yağmur ve kar çizimi hafifletildi. Parçacık görselleri bir kez hazırlanır. Yazarken ve kaydırırken çizim seyrelir. Ekran kapanınca çizim durur. Ana ekrana girişteki tekrarlı hesap çağrısı kaldırıldı. Uzun defterlerin ana ekran hesabı sırasında tarayıcıya düzenli olarak zaman bırakılır. Aylık puantaj, PDF, Firebase ve FIFO hesapları korunur.
+
 ## 0.1.6.19
 
 Haftalık tutar ve çizelge aynı tarih kayıtlarını kullanır. Gün dökümü hesap kartının altındadır. Düşük performansta hafif yağış çizimi kullanılır. Ekip için açık okuma izni eklendi.
