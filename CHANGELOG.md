@@ -1,3 +1,15 @@
+## 0.1.6.24
+
+Kare başına yağmur ve kar yoğunluğu 0.1.6.23 sürümüne göre %76 artırıldı. Hız aynı kaldı. Şimşeğin kanalı, kök parlaması ve ince dalları yenilendi.
+
+## 0.1.6.23
+
+Yağmur ve kar sıklığı yaklaşık %18 artırıldı. Üst kısımda şeffaf bulutlar, fırtına saatlerinde tek parlamalı dallanan şimşek ve isteğe bağlı gecikmeli gök gürültüsü eklendi. Ses varsayılan olarak kapalıdır.
+
+## 0.1.6.22
+
+Yağmur ve kar 0.1.6.19’daki yoğunluğa döndü. Yazı yazma ve kaydırma damla veya tane sayısını azaltmaz. Uygun telefonlarda cam yağmuru, diğerlerinde iz bırakan damlalar kullanılır.
+
 ## 0.1.6.21
 
 Saatlik olasılık Open-Meteo zaman damgasında biten aralığa bağlandı. Türkiye saati, tarih, kaynak ve saat aralığı görünür. Cihaza göre seyrek yağış, yük altında detay azaltma ve akıcılık geri geldiğinde kademeli toparlanma eklendi.
