@@ -1,3 +1,11 @@
+## 0.1.6.26
+
+Hareketli bulutlar gönderilen altı oktavlı WebGL koduyla çizilir. Hafif modda veya WebGL yoksa soldan sağa kayan bulut dokusu kullanılır. Sistemin azaltılmış hareket tercihi korunur.
+
+## 0.1.6.25
+
+Sık cam damlalarında uzun çizgi izleri kaldırıldı. Kristal kar, gündüz güneşi, yağmur sesi ve gecikmeli gök gürültüsü eklendi. GPS adres ayrıntıları bildirilen idari alanları ayrı gösterir.
+
 ## 0.1.6.24
 
 Kare başına yağmur ve kar yoğunluğu 0.1.6.23 sürümüne göre %76 artırıldı. Hız aynı kaldı. Şimşeğin kanalı, kök parlaması ve ince dalları yenilendi.

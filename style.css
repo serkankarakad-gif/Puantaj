@@ -4875,5 +4875,21 @@ body.pd-menu-open #pd-menu-kenar,body:has(#hava-tam-ekran:not(.gizli)) #pd-menu-
 #hava-gok-sesi{font:inherit;font-size:13px;color:#fff;padding:7px 14px;margin-top:12px;border:1px solid #ffffff60;border-radius:20px;background:#0002;min-height:40px}
 #hava-gok-sesi[aria-pressed="true"]{background:#163958}
 @media(prefers-reduced-motion:reduce){.hava-bulut,#hava-simsek.parliyor{animation:none}}
-html[data-hafif="1"] .hava-bulut{animation:none}
+
 @media print{#hava-gogu{display:none!important}}
+
+#hava-gogu[data-hava="gunes"]::before{content:"";position:absolute;left:73%;top:0;width:110px;height:102px;transform:translateX(-50%);background:radial-gradient(circle at 50% 39%,#fff8dbe8 0 6%,#ffe9aaaf 9%,#ffc96352 17%,#ffb7501a 34%,transparent 60%)}
+#hava-gogu[data-hava="gunes"] .hava-bulut{opacity:.21}
+#hava-gogu[data-hava="kar"] .hava-bulut{opacity:.39;filter:brightness(1.18)}
+#hava-bulut-dokusu{position:absolute;inset:0;width:100%;height:clamp(96px,18vh,168px);pointer-events:none}
+#hava-yer-idare{font-size:.85rem;line-height:1.55}#hava-yer-idare:empty{display:none}
+
+/* Bulutlar ekranın üstünden geçer. Zemindeki kart ve dokunma hedefleri yerinde kalır. */
+#hava-gogu{height:38vh;min-height:min(240px,38vh)}
+#hava-bulut-dokusu{height:100%}#hava-bulut-dokusu[hidden]{display:none}
+#hava-gogu[data-bulut-motor="webgl"] .hava-bulut{visibility:hidden;animation:none}
+#hava-gogu[data-bulut-motor="webgl"]::before{display:none}
+#hava-simsek{height:min(27vh,214px)}
+.hava-bulut{left:0;top:-5px;width:200%;height:85%;background-size:50% 100%;background-repeat:repeat-x;background-position:left top;mask-image:linear-gradient(#000 0%,#000c 65%,transparent 100%);-webkit-mask-image:linear-gradient(#000 0%,#000c 65%,transparent 100%)}
+@media(prefers-reduced-motion:no-preference){.hava-bulut,html[data-hafif="1"] .hava-bulut{animation:pd-bulut-gecis 17s linear infinite}}
+@keyframes pd-bulut-gecis{from{transform:translate3d(-50%,0,0)}to{transform:translate3d(0,0,0)}}

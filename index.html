@@ -21,7 +21,7 @@
 <meta name="theme-color" content="#191c1e">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Puantaj Defterim — VIP Tam Sistem</title>
-<meta name="application-version" content="0.1.6.24">
+<meta name="application-version" content="0.1.6.26">
 
 <!-- ================= iOS / Safari "Ana ekrana ekle" desteği ================= -->
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -77,7 +77,7 @@
 <canvas id="weatherGlassCanvas" hidden aria-hidden="true"></canvas>
 <canvas id="weatherRainCanvas" hidden aria-hidden="true"></canvas>
 <div id="hava-gogu" aria-hidden="true" hidden>
-  <div class="hava-bulut"></div>
+  <div class="hava-bulut"></div><canvas id="hava-bulut-dokusu" hidden aria-hidden="true"></canvas>
   <svg id="hava-simsek" viewBox="0 0 180 190" focusable="false">
     <defs><path id="simsek-ana" pathLength="1"/><path id="simsek-dal"/><path id="simsek-lif"/><path id="simsek-kok"/>
       <radialGradient id="simsek-isik"><stop stop-color="#edfaff" stop-opacity=".9"/><stop offset=".31" stop-color="#addcff" stop-opacity=".47"/><stop offset="1" stop-color="#7fb7ff" stop-opacity="0"/></radialGradient>
@@ -456,7 +456,7 @@
 </div>
 <div id="ekran-uygulama" class="gizli">
   <dialog id="hava-yer-dialog" aria-labelledby="hava-yer-baslik"><h2 id="hava-yer-baslik">Hava konumu</h2>
-    <b id="hava-yer-adi">Konum bekleniyor</b><p id="hava-yer-koordinat"></p>
+    <b id="hava-yer-adi">Konum bekleniyor</b><p id="hava-yer-idare"></p><p id="hava-yer-koordinat"></p>
     <button type="button" class="btn btn-cizgili" id="hava-gps-kullan">Telefonun konumunu kullan</button>
     <form id="hava-yer-form"><div class="alan"><label for="hava-yer-ara">Türkiye’de il, ilçe veya köy ara</label><input id="hava-yer-ara" type="search" minlength="2" required placeholder="Örn. İlkadım"></div><button class="btn btn-sari">Yer ara</button></form>
     <div id="hava-yer-liste" aria-live="polite"></div><button class="btn btn-cizgili" type="button" id="hava-yer-kapat">Kapat</button></dialog>
@@ -726,7 +726,7 @@
       <div class="vip-kart-ozet"><button type="button" id="kart-ozet-borc"><span>Toplam kart borcu</span><strong>—</strong></button><button type="button" id="kart-ozet-adet"><span>Kayıtlı kart sayısı</span><strong>—</strong></button></div>
       <div class="kart gizli" id="yenilik-kart" style="border-color:var(--sari)">
         <h2>Neler yeni?</h2>
-        <ul style="padding-left:18px;font-size:13.5px;line-height:1.85"><li>Yağmur ve kar kare başına %76 sıklaştı. Fırtınada şimşek bulutun içini aydınlatır. İnce dalları ana koldan önce söner. Gök gürültüsü sesini Hava Durumu ekranından açabilirsin.</li><li>Hesap kartının altındaki haftalık tutara dokunarak günleri ve ücretleri inceleyebilirsin.</li><li>Kişiler bölümünden başka bir hesaba okuma izni verebilirsin.</li></ul>
+        <ul style="padding-left:18px;font-size:13.5px;line-height:1.85"><li>Bulutlar artık üst bölümde soldan sağa ilerliyor. Hafif modda da hareket ediyor. Yağmur ve gök gürültüsü sesini Hava Durumu ekranından açabilirsin. Konuma dokunarak il, ilçe ve bildirilen yerleşimi gör.</li><li>Hesap kartının altındaki haftalık tutara dokunarak günleri ve ücretleri inceleyebilirsin.</li><li>Kişiler bölümünden başka bir hesaba okuma izni verebilirsin.</li></ul>
         <button class="btn btn-cizgili" id="btn-yenilik-kapat">Süper, kapat</button>
       </div>
       <div class="kart gizli" id="ana-hedef-kart">
@@ -864,7 +864,7 @@
         <div id="hte-sicaklik" style="font-family:'Saira Condensed';font-size:72px;font-weight:800;line-height:1;margin-top:4px">—</div>
         <div id="hte-aciklama" style="font-size:17px;font-weight:600;margin-top:4px">—</div>
         <div id="hte-minmax" style="font-size:14px;opacity:.85;margin-top:6px"></div>
-        <button id="hava-gok-sesi" type="button" aria-pressed="false">Gök gürültüsü sesi kapalı</button>
+        <button id="hava-gok-sesi" type="button" aria-pressed="false">Yağmur ve gök gürültüsü sesi kapalı</button>
         <div id="hte-detay" style="font-size:13px;opacity:.75;margin-top:8px"></div>
       </div>
       <div style="background:rgba(0,0,0,.15);border-radius:18px 18px 0 0;margin-top:16px;padding:16px 18px;min-height:50vh">
@@ -920,10 +920,10 @@
 <div class="kart pd55-panel" id="pd55-panel">
  <header class="pd55-head">
   <div class="pd55-sigil" aria-hidden="true">✦</div>
-  <div><div class="pd55-overline">PUANTAJ DEFTERİM · <span class="surum-otomatik">0.1.6.24</span></div><h2>Veri Kalkanı</h2><p>Güncellemeden önce kontrol et, yedeğini doğrula, riskleri gör.</p></div>
+  <div><div class="pd55-overline">PUANTAJ DEFTERİM · <span class="surum-otomatik">0.1.6.26</span></div><h2>Veri Kalkanı</h2><p>Güncellemeden önce kontrol et, yedeğini doğrula, riskleri gör.</p></div>
  </header>
  <div class="pd55-stats" id="pd55-stats" aria-live="polite">
-  <div><small>Uygulama</small><strong id="pd55-version">0.1.6.24</strong></div>
+  <div><small>Uygulama</small><strong id="pd55-version">0.1.6.26</strong></div>
   <div><small>Bağlantı</small><strong id="pd55-online">Kontrol edilmeli</strong></div>
   <div><small>JSON yedek</small><strong id="pd55-backup-age">Bilinmiyor</strong></div>
  </div>
@@ -957,7 +957,7 @@
 </div>
 
 <div class="kart pd54-denetim" id="pd54-denetim">
-  <div class="pd54-eyebrow">KALİTE MERKEZİ · <span class="surum-otomatik">0.1.6.24</span></div>
+  <div class="pd54-eyebrow">KALİTE MERKEZİ · <span class="surum-otomatik">0.1.6.26</span></div>
   <h2>Uygulama Sağlık Kontrolü</h2>
   <p>Arayüz, sürüm, bağlantı, PIN altyapısı, PDF kaynakları, yedekleme ve çevrimdışı hazırlığı için <strong>salt-okunur</strong> kontroller. Her kontrolün sonucu ayrı gösterilir; Firebase kayıtları yazılmaz veya silinmez.</p>
   <div class="pd54-aksiyonlar"><button type="button" class="btn btn-sari" id="pd54-denetle">Sistem kontrolünü başlat</button><button type="button" class="btn btn-cizgili" id="pd54-rapor" disabled>Raporu indir</button></div>

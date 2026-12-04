@@ -1,6 +1,6 @@
 # Puantaj Defterim
 
-**Sürüm 0.1.6.24** · Telefon ve masaüstü tarayıcıda çalışan şantiye puantaj defteri.
+**Sürüm 0.1.6.26** · Telefon ve masaüstü tarayıcıda çalışan şantiye puantaj defteri.
 
 ## Puantajı kullanma
 
@@ -24,7 +24,7 @@ Kredi kartlarım bölümünde bankanı elle seçebilir veya ilk 6 ya da 8 hanede
 
 Ana ekrandaki haftalık tutar pazartesiden bugüne işlenen kazançları toplar. Hava menüsünde konum ve saatlik tahmin görünür. Ekran efekti telefonun ya da elle seçilen Türkiye konumunun içinde bulunulan saatine uyar. GPS beklenirken uygulama başka bir şehir seçmez.
 
-Yağmur ve kar, dokunmaları engellemeyen şeffaf katmanda 0.1.6.23 sürümüne göre kare başına yaklaşık %76 daha sık gösterilir. Uygun cihazda yağmur cam efektiyle çizilir. Yazma ve kaydırma sırasında saniyede çizilen kare sayısı otomatik olarak azalır.
+Yağmur ve kar, dokunmaları engellemeyen şeffaf katmanda gösterilir. 0.1.6.24 sürümüne göre damla yoğunluğu yaklaşık %25 artırılmıştır. Kar yoğunluğu korunmuştur. Hava Durumu ekranından yağmur ve gök gürültüsü sesi açılabilir. GPS adres ayrıntısı, hizmetin bildirdiği il, ilçe ve yerleşim bilgisini gösterir. Uygun cihazda yağmur cam efektiyle çizilir. Yazma ve kaydırma sırasında saniyede çizilen kare sayısı otomatik olarak azalır.
 
 Hava panelindeki yüzdeler Open-Meteo saatlik yağış olasılığıdır. 11.00–12.00 aralığı 12.00 damgalı olasılığı kullanır. Yağış yoğunluğunu olasılık belirlemez. Cihaz verileri sunucuya gönderilmeden çizim ayrıntısı yerel olarak ayarlanır.
 
