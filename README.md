@@ -1,6 +1,6 @@
 # Puantaj Defterim
 
-**Sürüm 0.1.6.26** · Telefon ve masaüstü tarayıcıda çalışan şantiye puantaj defteri.
+**Sürüm 0.1.6.30** · Telefon ve masaüstü tarayıcıda çalışan şantiye puantaj defteri.
 
 ## Puantajı kullanma
 

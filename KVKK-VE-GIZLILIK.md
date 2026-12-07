@@ -6,7 +6,7 @@ Firebase Console → Firestore Database → Kurallar bölümünde bu paketin fir
 
 Yayından sonra iki hesapla izin verme, kaldırma ve özel belgelerin erişim reddini kontrol et. Cihaz PIN’i ve sunucudaki hesap izni ayrı korumalardır.
 
-Hava konumunun yer adını göstermek için GPS koordinatları tarayıcıdan BigDataCloud’a gönderilir. Elle girilen Türkiye yer aramaları Open-Meteo ile yapılır. Seçilen yer bu oturuma özeldir.
+Hava konumunun yer adını göstermek için GPS koordinatları tarayıcıdan BigDataCloud’a gönderilir. BigDataCloud küçük bir köy veya mahalle adı vermezse aynı koordinatlar (beş ondalık basamak, yaklaşık bir metre duyarlıkla) yer adını tamamlamak için OpenStreetMap Vakfı’nın Nominatim servisine de gönderilir; gelen yer adı cihazda en çok yedi gün saklanır. Bu yedek app.js içindeki `OSM_YER_YEDEGI` ayarıyla kapatılabilir. Aydınlatma metnine ve yurt dışına aktarım bildirimine bu ek alıcı da yazılmalıdır. Elle girilen Türkiye yer aramaları Open-Meteo ile yapılır. Seçilen yer bu oturuma özeldir.
 
 ## Hava durumu için konum kullanımı
 

@@ -1,4 +1,4 @@
-# Puantaj Defterim 0.1.6.10 yayın kontrolü
+# Puantaj Defterim 0.1.6.30 yayın kontrolü
 
 ## Paket
 
@@ -16,3 +16,21 @@
 - Kullandığın özelliklere göre mutabakat ve yoklama bağlantılarını, bildirim izinlerini ve dış yayın köprüsünü kendi cihazlarında dene.
 
 Tarayıcı denemelerinde örnek kayıtlar kullanıldı. Gerçek hesaplar ve telefonların bildirim, biyometri ve paylaşım izinleri cihaz üzerinde kontrol edilir.
+
+## 0.1.6.27 - 0.1.6.30 ek kontroller
+
+- Güncellenen firestore.rules dosyasını Firebase Konsolu → Firestore Database → Kurallar bölümüne yapıştırıp Yayınla. Dosya yüklemek tek başına kuralları değiştirmez.
+- İki hesapla dene: birinde kayıt gir, ötekinden göremediğini doğrula.
+- Bir mutabakat bağlantısı oluştur, onaylat, ardından işçi hesabından belgeyi silmeyi dene. Onaylanmış belge silinememeli. Onaylanmamış belge hâlâ silinebilmeli.
+- Asistana "bugün çalıştım" ya da "bugün yarım" de. Gün penceresi açılmalı (sesli komut düzeltmesi).
+- Haber, TV ve video bağlantılarının yeni sekmede açıldığını kontrol et.
+- Ana ekrandaki hareket listesinde şantiye adı özel karakter içerse bile düz yazı olarak görünmeli.
+- Rakam doğrulaması: yayından önce ve sonra aynı ayın hakediş, alınan ve kalan tutarı aynı olmalı. Bu sürüm FIFO ve ödeme hesabına dokunmaz.
+- Ölü kod temizliği sonrası: giriş yap, bir gün işle, Maaşlar ve PDF ekranını aç, ana ekrandaki gizli mod (göz simgesi) tutarları gizliyor mu bak. Beklenen: hiçbir fark yok.
+- Açılış: uygulamayı kapatıp aç. Yaklaşık 1 saniye marka ve ince çizgi görünmeli, sonra giriş ekranı gelmeli. Açık ve koyu temada yazı okunmalı.
+- Giriş ekranında e-posta, şifre, Şifremi unuttum ve PIN akışlarını dene. Hepsi eskisi gibi çalışmalı.
+- Bir mutabakat ya da yoklama bağlantısını aç. Açılış hiç görünmeden doğrudan sayfa gelmeli.
+- Hava bulutları: telefonda Ayarlar, Erişilebilirlik bölümünde "animasyonları kaldır" kapalıyken üst bölümde bulutlar soldan sağa kaymalı ve dikey çizgi görünmemeli.
+- Kar yağışı (ya da hava efektini zorlayıp) ekran yenileme hızı yüksek bir telefonda izle: taneler akıcı inmeli. Zayıf telefonda eskisi gibi hafif kalması normaldir.
+- Üst çubuktaki konum adında il, ilçe, köy ve mahalle (varsa mevki) görünmeli. Küçük bir köyde köy adı çıkmıyorsa servis o köyü bilmiyor olabilir; bu bir hata değildir.
+- KVKK taslağındaki BigDataCloud ve OpenStreetMap ifadesini aydınlatma metnine taşı, yayından önce hukuk danışmanına göster.

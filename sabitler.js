@@ -120,10 +120,16 @@ const trKucuk = s => String(s==null?"":s).toLocaleLowerCase("tr-TR");
 const TANI_YETKILI = [
   "buraya@kendi-epostani-yaz.com"
 ];
-const taniYetkiliMi = () => {
-  try{
-    if(!kullanici || !kullanici.email) return false;
-    const e = trKucuk(kullanici.email).trim();
-    return TANI_YETKILI.some(x=> trKucuk(x).trim() === e);
-  }catch(e){ return false; }
-};
+
+/* 0.1.6.29: açılış güvenlik ağı.
+   index.html içindeki satır içi açılış scripti herhangi bir sebeple çalışmazsa
+   (ör. script düzenlenip CSP özeti güncellenmezse) <html class="acilista"> sonsuza
+   dek kalır ve giriş ekranı gizli görünürdü. Normalde açılış 1 saniyede biter ve bu
+   kod hiçbir şey yapmaz. */
+setTimeout(function(){
+  var k=document.documentElement;
+  if(!k.classList.contains("acilista"))return;
+  k.classList.remove("acilista");
+  var a=document.getElementById("acilis");if(a)a.hidden=true;
+  document.dispatchEvent(new Event("giris-karti-acildi"));
+},4500);

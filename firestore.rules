@@ -63,7 +63,9 @@ service cloud.firestore {
       // Oluşturma: yalnızca giriş yapmış işçi, kendi kimliğiyle
       allow create: if request.auth != null
                     && request.resource.data.sahipId == request.auth.uid
-                    && request.resource.data.onay == false;
+                    && request.resource.data.onay == false
+                    && request.resource.data.isciAd is string
+                    && request.resource.data.isciAd.size() <= 60;
 
       // Güncelleme: işveren yalnızca onay alanlarını, YALNIZCA BİR KEZ.
       // Onay verildikten sonra iptal edilemez, adı değiştirilemez.
@@ -80,8 +82,10 @@ service cloud.firestore {
           && request.resource.data.onay == false)
       );
 
-      // Silme yalnızca sahibinde
-      allow delete: if request.auth != null && resource.data.sahipId == request.auth.uid;
+      // Silme yalnızca sahibinde VE yalnızca onay gelmeden (0.1.6.27: onaylanmış belge silinemez)
+      allow delete: if request.auth != null
+                    && resource.data.sahipId == request.auth.uid
+                    && resource.data.onay == false;
     }
 
     // ═══ YOKLAMA — patron günlük yoklaması (0.1.6.1) ═══
@@ -107,7 +111,9 @@ service cloud.firestore {
       // Oluşturma: yalnızca giriş yapmış işçi, kendi kimliğiyle, cevapsız olarak
       allow create: if request.auth != null
                     && request.resource.data.sahipId == request.auth.uid
-                    && request.resource.data.patronCevap == false;
+                    && request.resource.data.patronCevap == false
+                    && request.resource.data.isciAd is string
+                    && request.resource.data.isciAd.size() <= 60;
 
       allow update: if (
                          // PATRON: yalnızca cevap alanları, YALNIZCA BİR KEZ

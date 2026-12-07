@@ -1,6 +1,6 @@
 # Sürüm kaydı
 
-Geçerli web sürümü **0.1.6.26**. Dört parçalı sayacı her dağıtımda ileri al. Paket adı `Puantaj-Defterim-0.1.6.26.zip`.
+Geçerli web sürümü **0.1.6.30**. Dört parçalı sayacı her dağıtımda ileri al. Paket adı `Puantaj-Defterim-0.1.6.30.zip`.
 
 - `index.html` içindeki `application-version` uygulamadaki görünür sürümün kaynağıdır.
 - `sw.js` içindeki `SW_SURUM` aynı numarayı taşır. Sürüm önbelleği site klasörüne ve bu sayaca bağlıdır.

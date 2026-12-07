@@ -18,7 +18,7 @@ yoğunluğudur. Kendi köprünü kurunca bu dertler biter.
 
 ## Adresi uygulamaya tanıt
 
-**index.html** dosyasını aç, en üste yakın şu satırı bul:
+**app.js** dosyasını aç, "OZEL_KOPRU" diye arat (5350. satır civarı) ve şu satırı bul:
 
 ```js
 const OZEL_KOPRU = "";
@@ -30,7 +30,7 @@ Tırnakların arasına adresini yapıştır:
 const OZEL_KOPRU = "https://puantaj-kopru.KULLANICIADIN.workers.dev";
 ```
 
-Kaydet, GitHub'a yükle. Bitti! Artık haber/video/TV istekleri önce SENİN
+Kaydet, GitHub'a yükle. Bitti! Bu adres kullanılıyorsa güvenlik için worker.js içindeki IZINLI_KAYNAK satırına kendi uygulama adresini de yaz. Artık haber/video/TV istekleri önce SENİN
 köpründen geçer (günde 100.000 istek bedava — fazlasıyla yeter),
 o çökerse eski halka açık köprüler yedek olarak devrede kalır.
 

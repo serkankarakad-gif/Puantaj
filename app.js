@@ -1408,7 +1408,6 @@ window.addEventListener("unhandledrejection", (ev)=>{
 /* Not: Cüzdan (Cebimdeki Para) özelliği tamamen kaldırıldı — sadece Şirket
    Hesap Kartı ve onun avans hareketleri kaldı. */
 
-const gizliPara = n => gizliMod ? "•••• ₺" : paraFmt(n);
 
 /* ---------- Not defteri ---------- */
 function notlariDinle(){
@@ -1657,7 +1656,7 @@ float noise(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*(3.-2.*f);return mix(mix(ha
 const mat2 rotM=mat2(.80,-.60,.60,.80);
 float fbm(vec2 p){float v=0.,amp=.5;for(int i=0;i<6;i++){v+=amp*noise(p);p=rotM*p*2.03+vec2(17.1,31.7);amp*=.5;}return v;}
 float cloudShape(vec2 p,float t){
- vec2 drift=vec2(-t*.075,t*.008);
+ vec2 drift=vec2(-t*.2,t*.021);
  vec2 q=vec2(fbm(p+drift),fbm(p+vec2(5.2,1.3)+drift*.85));
  vec2 r=vec2(fbm(p+2.3*q+vec2(1.7,9.2)-t*.025),fbm(p+2.3*q+vec2(8.3,2.8)+t*.018));
  return fbm(p+1.85*r+drift*.6);
@@ -1698,7 +1697,7 @@ void main(){
    try{
      if(!p&&!kur())throw Error();
      canvas.hidden=false;
-     const now=performance.now(),ms=ucuz?100:50;
+     const now=performance.now(),ms=ucuz?100:33;
      if(son&&now-son>ms*2.5)yavas++;else yavas=Math.max(0,yavas-1);
      if(yavas>=6){if(ucuz){bozuk=true;dur();return;}ucuz=true;yavas=0;}son=now;
      const w=Math.min(ucuz?160:292,Math.max(96,Math.round(innerWidth*.60))),h=Math.max(1,Math.round(w*canvas.clientHeight/Math.max(1,canvas.clientWidth)));
@@ -1896,35 +1895,93 @@ function yerAdlariniBirlestir(parcalar){
   return [...adlar.values()].join(" / ");
 }
 
+/* 0.1.6.30: konum adı il, ilçe, köy, mahalle ve mevki olarak AYRI AYRI toplanır.
+   Eskiden köy ya da mahalleden yalnızca biri tutuluyordu, öteki düşüyordu. */
+const OSM_YER_YEDEGI=true;   // false yaparsan koordinat yalnızca BigDataCloud'a gider (OpenStreetMap'e hiç gitmez)
+function yerSade(x){return String(x||"").trim().toLocaleLowerCase("tr-TR").replace(/\s+(ili|ilçesi|köyü|mahallesi|mah\.)$/u,"");}
+function yerAyni(a,b){const s=yerSade(a);return !!s&&s===yerSade(b);}
+function yerAlaniniKur({il="",ilce="",sehir="",koy="",mahalle="",mevki=""}){
+  const ilceAd=ilce||sehir||"";
+  return {il,ilce:ilceAd,koy,mahalle,mevki,yer:koy||mahalle||mevki||"",tur:koy?"Köy":mahalle?"Mahalle":"",
+    ad:yerAdlariniBirlestir([il,ilceAd,koy,mahalle,mevki])};
+}
 function turkiyeYerAlanlari(v){
-  const rows=(Array.isArray(v.localityInfo?.administrative)?v.localityInfo.administrative:[]).filter(r=>r&&typeof r.name==="string");
-  const il=v.principalSubdivision||rows.find(r=>+r.adminLevel===4)?.name||"";
-  const ilce=rows.find(r=>+r.adminLevel===6)?.name||"";
-  const norm=x=>String(x||"").trim().toLocaleLowerCase("tr-TR").replace(/\s+(ili|ilçesi|köyü|mahallesi)$/u,"");
-  const farkli=x=>x&&![il,ilce,v.city].some(a=>norm(a)===norm(x));
+  const idari=(Array.isArray(v.localityInfo?.administrative)?v.localityInfo.administrative:[]).filter(r=>r&&typeof r.name==="string");
+  const bilgi=(Array.isArray(v.localityInfo?.informative)?v.localityInfo.informative:[]).filter(r=>r&&typeof r.name==="string");
+  const il=v.principalSubdivision||idari.find(r=>+r.adminLevel===4)?.name||"";
+  const ilce=idari.find(r=>+r.adminLevel===6)?.name||"";
+  const kok=[il,ilce,v.city];
   const tip=(ad,aciklama)=>{const son=String(ad||"").trim().toLocaleLowerCase("tr-TR");
     if(/köyü$/.test(son))return "Köy";if(/mahallesi$| mah\.$/.test(son))return "Mahalle";
     const t=String(aciklama||"").toLowerCase();
     if(/\bvillage\b|^köy$/.test(t))return "Köy";
     if(/\bneighbou?rhood\b|\bquarter\b|^mahalle$/.test(t))return "Mahalle";
     return "";};
-  const sorted=rows.filter(r=>+r.adminLevel>=8&&![il,ilce].some(a=>norm(a)===norm(r.name))).sort((a,b)=>+b.adminLevel-+a.adminLevel);
-  const typed=sorted.find(r=>tip(r.name,r.description));
-  const yer=typed?.name||(farkli(v.locality)?v.locality:"")||sorted[0]?.name||"";
-  const tur=tip(yer,typed?.description);
-  return {il,ilce,yer,tur,ad:yerAdlariniBirlestir([il,ilce||v.city,yer])};
+  // idari kayıtlar (seviye 8 ve üstü, en ayrıntılı önce) + bilgi kayıtları (yalnızca köy ya da mahalle diyorlarsa)
+  const adaylar=[...idari.filter(r=>+r.adminLevel>=8).sort((a,b)=>+b.adminLevel-+a.adminLevel),
+                 ...bilgi.filter(r=>tip(r.name,r.description))]
+    .filter(r=>!kok.some(k=>yerAyni(k,r.name)));
+  let koy="",mahalle="",mevki="";
+  for(const r of adaylar){
+    const t=tip(r.name,r.description);
+    if(t==="Köy"&&!koy)koy=r.name;
+    else if(t==="Mahalle"&&!mahalle)mahalle=r.name;
+    else if(!t&&!mevki)mevki=r.name;
+  }
+  if(!mevki&&v.locality&&![...kok,koy,mahalle].some(k=>yerAyni(k,v.locality)))mevki=v.locality;
+  if(mevki&&[koy,mahalle].some(k=>yerAyni(k,mevki)))mevki="";
+  return yerAlaniniKur({il,ilce,sehir:v.city||"",koy,mahalle,mevki});
+}
+
+/* BigDataCloud küçük köylerde köy/mahalle kaydı vermezse OpenStreetMap (Nominatim) ile tamamlanır.
+   Yalnızca o durumda, en fazla saniyede 1 istek, sonuç 7 gün saklanır (aynı ~110 m'lik karede tekrar sorulmaz). */
+let osmSonIstek=0;
+function osmOnbellek(){try{return JSON.parse(localStorage.getItem("pd-osm-yer")||"{}")||{};}catch{return {};}}
+async function osmYerAlanlari(lat,lon){
+  if(!OSM_YER_YEDEGI)return null;
+  const anahtar=lat.toFixed(3)+","+lon.toFixed(3), kayit=osmOnbellek(), k=kayit[anahtar];
+  if(k&&Date.now()-k.t<7*864e5)return k.v;
+  const simdi=Date.now();if(simdi-osmSonIstek<1100)return null;osmSonIstek=simdi;
+  const iptal=new AbortController(), zaman=setTimeout(()=>iptal.abort(),6000);
+  try{
+    const r=await fetch("https://nominatim.openstreetmap.org/reverse?"+new URLSearchParams({format:"jsonv2",lat:lat.toFixed(5),lon:lon.toFixed(5),zoom:"16",addressdetails:"1","accept-language":"tr"}),{signal:iptal.signal});
+    if(!r.ok)throw Error();
+    const j=await r.json(), a=j&&j.address;
+    if(!a||String(a.country_code||"").toLowerCase()!=="tr")return null;
+    const v={koy:a.village||"",mahalle:a.suburb||a.neighbourhood||a.quarter||"",mevki:a.hamlet||a.isolated_dwelling||a.town||""};
+    try{
+      kayit[anahtar]={t:Date.now(),v};
+      const anahtarlar=Object.keys(kayit);
+      if(anahtarlar.length>40)for(const x of anahtarlar.sort((p,q)=>kayit[p].t-kayit[q].t).slice(0,anahtarlar.length-40))delete kayit[x];
+      localStorage.setItem("pd-osm-yer",JSON.stringify(kayit));
+    }catch{}
+    return v;
+  }catch{return null;}finally{clearTimeout(zaman);}
+}
+function osmBirlestir(a,o){
+  const al=x=>x&&![a.il,a.ilce].some(k=>yerAyni(k,x))?x:"";
+  const koy=a.koy||al(o.koy), mahalle=a.mahalle||al(o.mahalle);
+  let mevki=a.mevki||al(o.mevki);
+  if(mevki&&[koy,mahalle].some(k=>yerAyni(k,mevki)))mevki="";
+  return yerAlaniniKur({il:a.il,ilce:a.ilce,koy,mahalle,mevki});
 }
 
 async function turkiyeGpsAdresi(lat,lon){
   const params=new URLSearchParams({latitude:lat.toFixed(5),longitude:lon.toFixed(5),localityLanguage:"tr"});
   const iptal=new AbortController(), zaman=setTimeout(()=>iptal.abort(),7500);
+  let veri;
   try{
     const r=await fetch("https://api.bigdatacloud.net/data/reverse-geocode-client?"+params,{signal:iptal.signal,referrerPolicy:"no-referrer"});
     if(!r.ok)throw Error();
-    const veri=await r.json();
-    if(veri.countryCode!=="TR")return {ad:"",yurtDisi:!!veri.countryCode};
-    return turkiyeYerAlanlari(veri);
+    veri=await r.json();
   }finally{clearTimeout(zaman);}
+  if(veri.countryCode!=="TR")return {ad:"",yurtDisi:!!veri.countryCode};
+  let alan=turkiyeYerAlanlari(veri);
+  if(OSM_YER_YEDEGI&&!alan.koy&&!alan.mahalle){
+    const o=await osmYerAlanlari(lat,lon);
+    if(o)alan=osmBirlestir(alan,o);
+  }
+  return alan;
 }
 
 let secilenHavaYeri=null,adresDeneme=0,disBolge=null;
@@ -1963,10 +2020,18 @@ async function gpsAdiniTamamla(yer,hedef=yer){
   }
   havaAdresYaz(hedef);
 }
+function idareSatiri(a){
+  const p=["İl · "+(a.il||"bildirilmedi"),"İlçe · "+(a.ilce||"bildirilmedi")];
+  if(a.koy)p.push("Köy · "+a.koy);
+  if(a.mahalle)p.push("Mahalle · "+a.mahalle);
+  if(a.mevki)p.push((a.koy||a.mahalle?"Mevki · ":"Yerleşim · ")+a.mevki);
+  if(!a.koy&&!a.mahalle&&!a.mevki)p.push("Köy veya mahalle · bildirilmedi");
+  return p.join("   /   ");
+}
 function havaAdresYaz(yer){
   $("#hava-yer-adi").textContent=yer?.yer||"Konum bekleniyor";
   const a=yer?.adres;
-  $("#hava-yer-idare").textContent=!a?"":("İl · "+(a.il||"bildirilmedi")+"   /   İlçe · "+(a.ilce||"bildirilmedi")+"   /   "+(a.tur||(a.yer?"Yerleşim":"Köy veya mahalle"))+" · "+(a.yer||"bildirilmedi"));
+  $("#hava-yer-idare").textContent=!a?"":idareSatiri(a);
   $("#hava-yer-koordinat").textContent=konumAyrintisi(yer&&!yer.elle&&sonKonum?sonKonum:yer);
   $("#puantaj-hava-konumu").textContent=yer?.yer||"Konum bekleniyor";
 }
@@ -2276,7 +2341,7 @@ function yagmurKur(){
   const ram=navigator.deviceMemory,cpu=navigator.hardwareConcurrency;
   const altSinir=(ram>0&&ram<=2)||(cpu>0&&cpu<=2)?2:kisitli?1:0;
   const guclu=ram>=6&&cpu>=6;
-  let tur="",seviye=0,raf=0,timer=0,olcuTimer=0,once=0,zaman=10,w=0,h=0,oran=0;
+  let tur="",seviye=0,raf=0,timer=0,olcuTimer=0,once=0,zaman=10,w=0,h=0,oran=0,kare=16.7;
   let temizSure=0,gecikme=0,kademe=Math.max(altSinir,mobil&&!guclu?1:0),etkilesim=0,degisti=true,kayip=false,sayfaAcik=true;
   let glCiz,c,karResimleri,damla,parcalar=[],glMod=null;
   const hafif=()=>mobil||kisitli||hareketTercihi.matches||document.documentElement.dataset.hafif==="1"||kademe>0;
@@ -2337,8 +2402,15 @@ function yagmurKur(){
   function ciz(t){
     raf=0;if(!uygun())return;
     const bas=performance.now(),mesgul=bas<etkilesim,az=hafif();
-    const hedef=hareketTercihi.matches?120:kademe>=2?100:mesgul&&az?84:az?56:33;
-    if(once && (t-once>hedef*1.7+12)){gecikme+=2;}else gecikme=Math.max(0,gecikme-.3);
+    /* 0.1.6.30: güçlü cihazlarda (kademe 0) ekranın kendi yenileme hızında çiz (60/90/120/144 Hz).
+       Eskiden telefonlarda her 56 ms'de bir kare çiziliyordu (~18 fps); kar bu yüzden kasa kasa iniyordu.
+       Cihaz zorlanırsa eski kademeli sisteme (hafif, ağır) kendiliğinden düşer. */
+    const akici=kademe===0&&!kisitli&&!hareketTercihi.matches&&document.documentElement.dataset.hafif!=="1";
+    const fark=once?t-once:0;
+    if(akici&&fark>4&&fark<50)kare=fark<kare?fark:kare+(fark-kare)*.03;   // ekranın gerçek kare süresini izle
+    const hedef=akici?kare:hareketTercihi.matches?120:kademe>=2?100:mesgul&&az?84:az?56:33;
+    const gecEsik=akici?Math.max(kare*2.5,34):hedef*1.7+12;
+    if(once && (t-once>gecEsik)){gecikme+=2;}else gecikme=Math.max(0,gecikme-.3);
     if(gecikme>=6&&kademe<2){kademe++;gecikme=0;temizSure=0;degisti=true;}
     // Arka plandaki veya formda geçirilen süre yükseltme kararına katılmaz.
     const yaziyor=mesgul||/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)||document.activeElement?.isContentEditable;
@@ -2355,8 +2427,9 @@ function yagmurKur(){
     const gl=tur==="yagmur"&&camUygun&&!kayip&&!!glCiz;
     if(glMod!==gl){cam.hidden=!gl;el.hidden=gl;if(!gl&&cam.width>1){cam.width=cam.height=1;}glMod=gl;}
     if(gl)glCiz(w,h,zaman,seviye,mobil?560:760);else ikiBoyut(dt,mesgul);
-    const maliyet=performance.now()-bas;if(maliyet>Math.min(16,hedef*.40)){gecikme+=2;temizSure=0;}
-    timer=setTimeout(()=>{timer=0;uyandir();},Math.max(1,hedef-maliyet-8));
+    const maliyet=performance.now()-bas;if(maliyet>(akici?Math.max(kare*.7,6):Math.min(16,hedef*.40))){gecikme+=2;temizSure=0;}
+    if(akici)raf=requestAnimationFrame(ciz);
+    else timer=setTimeout(()=>{timer=0;uyandir();},Math.max(1,hedef-maliyet-8));
   }
   function ayarla(yeni,s){
     seviye=s;
@@ -3321,28 +3394,6 @@ async function mutabakatBul(donem){
   return null;
 }
 
-async function mutabakatBulYerel(donem){
-  /* İKİ ALANLI SORGU KULLANILMIYOR (0.1.1.5)
-     `where(sahipId) + where(donem)` Firestore'da bileşik indeks
-     gerektiriyor. Kullanıcıya Firebase konsolunda ek kurulum
-     yaptırmamak için bağlantı anahtarı yerel olarak saklanıyor:
-     her dönem için üretilen anahtar localStorage'da tutuluyor,
-     sorgu tek belge okumasına iniyor (indeks gerekmez).
-     Yerel kayıt silinirse (uygulama verisi temizlenirse) yeni
-     bağlantı üretiliyor — eskisi çalışmaya devam eder, sadece
-     durum gösterimi o dönem için sıfırlanır. */
-  try{
-    let anahtar = null;
-    try{ anahtar = localStorage.getItem("mutabakat:" + donem); }catch(e){}
-    if(!anahtar) return null;
-    const d = await db.collection("mutabakat").doc(anahtar).get();
-    if(!d.exists) return null;
-    const veri = d.data();
-    /* Başkasının belgesi olmadığını doğrula */
-    if(veri.sahipId !== kullanici.uid) return null;
-    return {id: d.id, ...veri};
-  }catch(e){ return null; }
-}
 
 async function mutabakatOlustur(){
   /* ÇİFT TIKLAMA KORUMASI (0.1.2.9)
@@ -5724,7 +5775,7 @@ function haberDetayAc(h){
       h.i.map(x=> '<div class="gz-haber" data-link="'+x.l.replace(/"/g,"&quot;")+'" style="padding:9px 2px">'+
         '<div class="gz-no">›</div><div class="gz-baslik" style="font-size:14px">'+x.b.replace(/</g,"&lt;")+'</div></div>').join("");
     ilgiliKap.querySelectorAll("[data-link]").forEach(el=>
-      el.addEventListener("click", ()=>{ try{ if(linkGuvenliMi(el.dataset.link)) window.open(el.dataset.link, "_blank"); }catch(e){} }));
+      el.addEventListener("click", ()=>{ try{ if(linkGuvenliMi(el.dataset.link)) window.open(el.dataset.link, "_blank", "noopener,noreferrer"); }catch(e){} }));
   }else{
     ilgiliKap.innerHTML = "";
   }
@@ -7458,7 +7509,7 @@ async function anaYukle(){
       const bak = bakiyeler.get(h);
       li.innerHTML =
         '<div class="rozet" style="background:'+(arti?"var(--tam)":"var(--gelmedi)")+'">'+(arti?"＋":"−")+'</div>'+
-        '<div class="orta"><div class="baslik">'+h.baslik+'</div>'+
+        '<div class="orta"><div class="baslik">'+esc(h.baslik)+'</div>'+
         '<div class="alt-yazi">'+t.getDate()+' '+AYLAR[t.getMonth()]+
           (gizliMod ? '' : ' · kalan: '+paraFmt(bak))+'</div></div>'+
         '<div class="tutar" style="color:'+(arti?"var(--tam)":"var(--gelmedi)")+'">'+(arti?"+":"−")+(gizliMod ? "••••" : paraFmt(h.tutar))+'</div>';
@@ -9497,9 +9548,7 @@ function isiHaritaCiz(gunKazanc){
 function aktifIs(){
   return (ayarlar.isler||[]).find(x=> !x.cikisTarihi) || null;
 }
-function isBul(id){
-  return (ayarlar.isler||[]).find(x=> id>=x.girisTarihi && (!x.cikisTarihi || id<=x.cikisTarihi)) || null;
-}
+
 function isSirali(){
   return [...(ayarlar.isler||[])].sort((a,b)=> a.girisTarihi<b.girisTarihi?1:-1);  // en yeni üstte
 }
@@ -11479,7 +11528,6 @@ document.addEventListener("DOMContentLoaded", ()=>{
   $("#pd54-yeniden-dene").addEventListener("click",()=>location.reload());
 
 
-
   /* Geri bildirim */
   $("#btn-geribildirim").addEventListener("click", async ()=>{
     const metin = "👷 Puantaj Defterim hakkında geri bildirimim:\n\n";
@@ -12043,13 +12091,13 @@ document.addEventListener("DOMContentLoaded", ()=>{
   $("#btn-tvo-youtube").addEventListener("click", ()=>{
     if(!tvAcikKanal) return;
     const u = tvAcikKanal.ytLive || "https://www.youtube.com/channel/"+tvAcikKanal.ytId+"/live";
-    try{ window.open(u, "_blank"); }catch(e){ location.href = u; }
+    try{ window.open(u, "_blank", "noopener,noreferrer"); }catch(e){ location.href = u; }
   });
   $("#btn-tvo-site").addEventListener("click", ()=>{
-    if(tvAcikKanal) try{ window.open(tvAcikKanal.url, "_blank"); }catch(e){ location.href = tvAcikKanal.url; }
+    if(tvAcikKanal) try{ window.open(tvAcikKanal.url, "_blank", "noopener,noreferrer"); }catch(e){ location.href = tvAcikKanal.url; }
   });
   $("#btn-hd-oku").addEventListener("click", ()=>{
-    if(acikHaber && linkGuvenliMi(acikHaber.l)) try{ window.open(acikHaber.l, "_blank"); }catch(e){ location.href = acikHaber.l; }
+    if(acikHaber && linkGuvenliMi(acikHaber.l)) try{ window.open(acikHaber.l, "_blank", "noopener,noreferrer"); }catch(e){ location.href = acikHaber.l; }
   });
   $("#btn-hd-paylas").addEventListener("click", async ()=>{
     if(!acikHaber) return;
@@ -12635,7 +12683,7 @@ document.addEventListener("DOMContentLoaded", ()=>{
         : "Bu ay bekleyen masraf alacağın yok " + ad + " ✨";
     }
     {
-      const komut = sesKomutCoz(soru);
+      const komut = sesKomutCoz(ham);   /* 0.1.6.27: 'soru' tanımsızdı → ham */
       if(komut){
         const bugunId2 = tarihId(simdi);
         if(girdiler[bugunId2]){
@@ -14944,7 +14992,7 @@ document.addEventListener("DOMContentLoaded", ()=>{
   });
 
   kartArayuzuKur();
-  document.addEventListener("kova-sesi",()=>sahaSesi("su"));
+  
   if(document.documentElement.classList.contains("acilista"))document.addEventListener("giris-karti-acildi",havaBaslat,{once:true});
   else havaBaslat();
   sahaCubugunuKur();
@@ -15842,7 +15890,6 @@ function bulutDurumBaslat(){
 /* ═══════════════════════════ EKLENTİ SONU ═══════════════════════════ */
 
 })();
-
 
 
 /* ═══════════════════════════════════════════════════════════════════════

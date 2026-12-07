@@ -20,7 +20,7 @@ atla" diye ayarladım), ama eklersen daha güvenli olur.
 1. Firebase konsolu → sol menüden **App Check**
 2. **Web app**'ini seç → **reCAPTCHA v3** sağlayıcısını seç → kayıt ol
 3. Sana bir **site key** (uzun bir kod) verecek, onu kopyala
-4. **index.html** dosyasını aç, şu satırı bul:
+4. **firebase-config.js** dosyasını aç, şu satırı bul:
    ```js
    const RECAPTCHA_SITE_KEY = "BURAYA-RECAPTCHA-V3-SITE-KEY-YAPISTIR";
    ```
@@ -34,7 +34,7 @@ atla" diye ayarladım), ama eklersen daha güvenli olur.
 
 ## 3) Content-Security-Policy (CSP) eklendi — TEST ETMEDEN GÜVENME
 
-index.html'e artık sıkı bir CSP eklendi. Bu, kodun XSS ile başka bir siteye
+index.html'e sıkı bir CSP eklendi. Bu, kodun XSS ile başka bir siteye
 veri göndermesini/script çalıştırmasını zorlaştırıyor. **AMA** ben bunu canlı
 tarayıcıda çalıştırıp test edemiyorum — sadece kodu okuyup hangi adreslere
 gittiğini tek tek çıkardım. **Yayınladıktan hemen sonra şunu yap:**
@@ -94,3 +94,9 @@ Bana hangi platforma yayınladığını söylersen, o platforma özel dosyayı
 - **Offline veri çakışması:** `enablePersistence` zaten açık, Firestore
   kendi "son yazan kazanır" (last-write-wins) mantığıyla senkronize ediyor,
   ek bir şey yapmana gerek yok.
+
+## index.html içindeki satır içi açılış scripti
+
+index.html içinde tek bir satır içi script var (açılış ekranı). CSP, bu scripti içeriğinin SHA-256 özetiyle tanır (`script-src` içindeki `'sha256-...'` değeri). Bu scriptin içine tek bir harf bile eklenirse özet uyuşmaz ve tarayıcı scripti engeller. Düzenlersen yeni özeti hesaplayıp CSP satırına yazman gerekir. Bunu yapamıyorsan scripte dokunma.
+
+Bir şey ters giderse sabitler.js sonundaki güvenlik ağı 4,5 saniye sonra giriş ekranını yine de açar, yani uygulama kilitli kalmaz.

@@ -1,3 +1,43 @@
+## 0.1.6.30
+
+Hava efektleri ve konum adı sürümü. FIFO kuralı, hakediş, alınan ve kalan hesapları ile bunları hesaplayan fonksiyonlar değişmedi.
+
+- Kar ve yağmur akıcı: çizim döngüsü telefonlarda her 56 ms'de bir kare çiziyordu (saniyede yaklaşık 20 kare), kar bu yüzden kasa kasa iniyordu. Güçlü cihazlarda (telefonda en az 6 çekirdek ve 6 GB bellek, bilgisayarda sınır yok; Hafif Mod ve hareketi azalt kapalı) çizim ekranın kendi yenileme hızında yapılır: 60, 90, 120 Hz. Cihaz zorlanırsa eski kademeli sisteme kendiliğinden düşer. Zayıf ve orta telefonlar ile Hafif Mod eskisi gibi kalır. iPhone/Safari cihaz belleğini bildirmediği için orada da eskisi gibi kalır.
+- Bulutlar hızlandı: WebGL bulutlar yaklaşık 3 kat hızlandı (ölçüm: saniyede yaklaşık 9 pikselden 26 piksele, ekranı geçmesi yaklaşık 43 sn'den 15 sn'ye). CSS yedek bulutlar 17 sn'den 15 sn'ye, böylece iki yol aynı hızda. WebGL bulut yenileme aralığı 50 ms'den 33 ms'ye indi.
+- Konum adı: il, ilçe, köy, mahalle ve mevki artık AYRI AYRI toplanır ve gösterilir. Eskiden köy ve mahalleden yalnızca biri tutuluyor, öteki düşüyordu; BigDataCloud'un "informative" kayıtları da hiç okunmuyordu.
+- Konum adı yedeği: BigDataCloud köy ya da mahalle adı vermezse (küçük köylerde sık olur) koordinat OpenStreetMap Nominatim'e sorulur. En fazla saniyede 1 istek, sonuç ~110 m'lik kare başına 7 gün saklanır, hata olursa sessizce eski davranışa döner. `OSM_YER_YEDEGI = false` yapılırsa hiç kullanılmaz. CSP `connect-src` listesine `nominatim.openstreetmap.org` eklendi. KVKK taslağına bu ek alıcı yazıldı. Canlı servise karşı denenmedi (geliştirme ortamında internet yoktu); sahte yanıtlarla on üç senaryoda denendi.
+- Bilerek değiştirilmedi: "Konum damgası" (gün formundaki konum, `#btn-konum`) hâlâ yalnızca yerleşim adı ve il yazar; aynı çözümleyiciye bağlamak ayrı bir iştir.
+
+## 0.1.6.29
+
+Açılış ve hava bulutu sürümü. FIFO kuralı, hakediş, alınan ve kalan hesapları ile bunları hesaplayan fonksiyonlar değişmedi.
+
+- Açılış: koşan adam ve kova/su sıçraması canvas animasyonu kaldırıldı. Yerine sade marka açılışı geldi (logo, uygulama adı, ince çizgi; yaklaşık 1 saniye; dokununca geçilir; hareketi azalt açıksa 0,45 sn). Renkler giriş temasından gelir, açık ve koyu temalarda okunur. Giriş formu, şifremi unuttum, PIN kasası, patron bağlantıları (`?mutabakat`, `?yoklama` açılışı hiç göstermez) ve hava efektinin başlama olayı (`giris-karti-acildi`) eskisiyle aynı çalışır. Satır içi scriptin CSP özeti yeni script için güncellendi.
+- Açılış güvenlik ağı (`sabitler.js`): açılış scripti herhangi bir sebeple çalışmazsa (ör. CSP özeti güncellenmeden düzenlenirse) giriş ekranı artık sonsuza dek gizli kalmaz, 4,5 saniye sonra kendiliğinden açılır. Normal çalışmada hiçbir şey yapmaz.
+- Hava bulutları, CSS yedek katmanı (hafif mod ya da WebGL yoksa kullanılan): bulut resminin sol ve sağ kenarı uyuşmadığı için her turda dikey bir dikiş çizgisi dolaşıyordu ve resim dikeyde gerildiği için bulut yerine gri perde gibi görünüyordu. Resim dikişsiz hale getirildi, boyut oranı düzeltildi. Bulutlar soldan sağa kaymaya devam eder. WebGL bulutlar değişmedi. Telefonun "animasyonları kaldır" (hareketi azalt) ayarı açıksa bulutlar bilerek durur.
+- Ölü kod: `kova-sesi` dinleyicisi (yalnızca eski kova animasyonu gönderiyordu), eski açılışa ait 12 CSS kuralı, kullanılmayan `hucre-gir` ve `acilisCik` animasyon tanımları silindi.
+- Bilerek dokunulmadı: 207 boş `catch` bloğu, index.html'de kullanılmayan görünen id'ler, CSS'te geçmeyen sınıflar (dinamik üretilenlerle karışabilir), `sahaSesi` içindeki "su" sesi dalı (artık çağrılmıyor, zararsız).
+
+## 0.1.6.28
+
+Ölü kod temizliği. FIFO kuralı, hakediş, alınan ve kalan hesapları ile bunları hesaplayan fonksiyonlar değişmedi; eski ve yeni dosya fonksiyon düzeyinde karşılaştırıldı.
+
+- Hiçbir yerden çağrılmayan ve dinamik olarak da erişilmeyen dört parça silindi: `isBul` (iş kaydı arama), `mutabakatBulYerel` (0.1.3.x'te kaldırılan yerel anahtar eşlemesinin artığı), `gizliPara` (tek satırlık kullanılmayan yardımcı) ve `sabitler.js` içindeki `taniYetkiliMi`. Tanı menüsü bunları beklemiyordu; gizli giriş yolu (sürüm yazısına 5 dokunuş) olduğu gibi duruyor.
+- `TANI_YETKILI` listesi sabitler.js içinde bırakıldı (yorumlar ve belgeler ona atıf yapıyor).
+- Bilerek silinmedi: boş `catch` blokları (207 adet; her birinin sessiz kalması bilinçli olabilir, tek tek incelemeden dokunulmaz), index.html'de kullanılmayan görünen 57 id ve CSS'te geçmeyen 26 sınıf (dinamik oluşturulan adlarla karışabilir, gerçek cihazda görsel doğrulama ister).
+
+## 0.1.6.27
+
+Güvenlik ve düzeltme sürümü. FIFO kuralı, hakediş, alınan ve kalan hesapları değişmedi.
+
+- Asistanın sesli gün işleme dalı `sesKomutCoz(soru)` çağırıyordu ama `soru` o kapsamda tanımsızdı; bu yüzden hiç çalışmıyordu. `sesKomutCoz(ham)` olarak düzeltildi.
+- `firestore.rules`: onaylanmış mutabakat belgesi işçi tarafından silinemez (yoklamadaki kuralla aynı). Mutabakat ve yoklama oluştururken `isciAd` metin ve en çok 60 karakter olmalı. Yeni kuralları Firebase Konsolu'nda yayınlamak gerekir.
+- Ana ekran hareket listesindeki başlık `esc()` ile basılır (şantiye adı kullanıcı verisidir).
+- Haber, TV ve video bağlantıları `noopener,noreferrer` ile açılır.
+- GUVENLIK-KURULUM.md ve KOPRU-KURULUM.md içindeki yanlış dosya yönlendirmeleri düzeltildi: reCAPTCHA anahtarı `firebase-config.js` içinde, köprü adresi `app.js` içindedir.
+- CALISMA-PLANI.md ve YAYIN-KONTROL-LISTESI.md güncel sürüme getirildi.
+- Bilerek değiştirilmedi: CSP kaynak yolları (gerçek tarayıcıda test edilemedi, OCR ve Excel bozulabilir), hafif mod eşiği (0.0.3.2'de geniş tutulunca iyi telefonlarda animasyonlar kapanmıştı), `isBul` ve `mutabakatBulYerel` (kullanılmayan ama güvenle silinemeyen kod).
+
 ## 0.1.6.26
 
 Hareketli bulutlar gönderilen altı oktavlı WebGL koduyla çizilir. Hafif modda veya WebGL yoksa soldan sağa kayan bulut dokusu kullanılır. Sistemin azaltılmış hareket tercihi korunur.
