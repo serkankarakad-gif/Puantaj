@@ -1,6 +1,6 @@
 # Puantaj Defterim
 
-**Sürüm 0.1.6.30** · Telefon ve masaüstü tarayıcıda çalışan şantiye puantaj defteri.
+**Sürüm 0.1.6.31** · Telefon ve masaüstü tarayıcıda çalışan şantiye puantaj defteri.
 
 ## Puantajı kullanma
 
@@ -58,6 +58,14 @@ Biyometri kullandıysan bu sürümde PIN ile giriş yaptıktan sonra Ayarlar →
 Hazır sürümü daha sonra yüklemeyi seçebilirsin. Açık formunu kaydettikten sonra güncellemeyi yükle. Kurulumu tamamlanan sürüm uygulama dosyalarını ve PDF bileşenlerini cihazda tutar. İlk hesap girişi, yeni veri okumaları ve dış hizmetler internet bağlantısı gerektirebilir. PDF’in çevrimdışı içeriği cihazda erişilebilen kayıtlara bağlıdır.
 
 KOPRU-KURULUM.md, dış yayın bağlantılarının isteğe bağlı köprüsünü anlatır. KVKK-VE-GIZLILIK.md gizlilik belgelerinin proje taslağıdır. Geçmiş değişiklikler CHANGELOG.md içinde yer alır.
+
+## 0.1.6.31 hava durumu ve test notu
+
+“Şu an” simgesi, metni ve yağış animasyonu aynı güncel Open-Meteo verisine dayanır. Saatlik tahmin ayrı kalır. Cihazın Hava Durumu uygulaması farklı sağlayıcı kullanıyorsa sonuçlar birebir aynı olmayabilir. Model verisi gerçek bir yerel sensör gözlemi değildir. Konuma dokunarak uygulamanın hangi yeri kullandığına, tam ekran hava panelinden de veri saatine bakabilirsin.
+
+Yağış normal modda tarayıcının ekran yenilemesine göre çizilir; düşük performansta çizim yükü azaltılır. Gerçek 120 FPS cihazın ekranına, güç ayarına ve tarayıcısına bağlıdır. 60/90/120 Hz kare aralıkları sentetik olarak denendi; fiziksel Android veya WebView’da 120 FPS ölçülmedi.
+
+Yerel tarayıcı testi güncel kar ve açık saatlik tahminin çelişmesini, manuel konum seçimini, geri tuşunu, giriş/PIN ekranını örnek verilerle ve 30 → 31 çevrimdışı sürüm geçişini kapsadı. Canlı Firebase’e bağlanılmadı veya veri yazılmadı.
 
 ## PDF bileşenleri
 

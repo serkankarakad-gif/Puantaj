@@ -1,3 +1,10 @@
+## 0.1.6.31
+
+- Güncel hava, saatlik tahminden ayrıldı. Güncel kar miktarı veya kar kodu başlık, simge ve animasyonda aynı sonucu verir. Gelecek saat için verilen yağış tahmini “şu an yağıyor” diye gösterilmez.
+- Konum seçimi GPS beklemeden tahmin ister. Geciken yer araması iptal edilir; geçici ağ hatasında aynı konuma ait hâlâ güncel veri korunur ve daha erken tekrar denenir. Konum isteksizken açık kalabilen tahmin durumu ve panelin geç açılması düzeltildi.
+- Normal hareket modunda kar ve yağmur ekran yenilemesini takip eder. Zorlanan cihazda çözünürlük ve parçacık yükü azaltılır; arka planda çizim durur. Telefonun tarayıcısı ve donanımı desteklemiyorsa 120 FPS garanti edilmez.
+- Firebase yapılandırması, Firestore kuralları ve FIFO mantığı değiştirilmedi. Canlı siteye yükleme yapılmadı.
+
 ## 0.1.6.30
 
 Hava efektleri ve konum adı sürümü. FIFO kuralı, hakediş, alınan ve kalan hesapları ile bunları hesaplayan fonksiyonlar değişmedi.
