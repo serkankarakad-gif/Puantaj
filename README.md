@@ -1,30 +1,6 @@
 # Puantaj Defterim
 
-**Sürüm 0.1.6.37** · Telefon ve masaüstü tarayıcıda çalışan şantiye puantaj defteri.
-
-## 0.1.6.37 güncellemesi
-
-PIN halkaları girilen rakamı gizler. Kasa açılmadan hava konumu istenmez. Hareketi azalt tercihi açılışta, kasada, hava efektlerinde ve tutar sayaçlarında uygulanır. Ekrandan çıkıldığında mikrofon ve oyun döngüleri durur.
-
-Gün kaydı için fotoğrafın ve konumun hazırlanmasını bekle. Masraf, ödeme veya beklenen ödeme silinirken ve geri alınırken sunucudaki kayıt kontrol edilir. Bu işlemler ve beklenen ödemeyi tahsil etme internet bağlantısı gerektirir. Yıllık ödeme verisi okunamazsa rapor durur. Bağlantı geri geldiğinde yeniden dene.
-
-Bu sürüm FIFO sırasını, ücret hesaplarını, Firebase ayarlarını ve erişim kurallarını korur. Yayın için ZIP dosyasının kök dizinini kullan. Dosyayı doğrudan telefondan açtığında bazı tarayıcı izinleri çalışmayabilir. Tüm özellikleri HTTPS üzerinden kontrol et.
-
-## 0.1.6.36 güncellemesi
-
-Ana ekranda yağmur damlaları, iki hızda geçen bulutlar ve rüzgârla dönen kar kristalleri bulunur. Şirket hesabı ve haftalık kazanç sayaçları aynı çizim döngüsünü paylaşır.
-
-## 0.1.6.35 güncellemesi
-
-Gün kaydını sunucuya işlemek için bağlantı gerekir. Açık form eskiyse gün kaydını yeniden açarak not ve sayı taslağını karşılaştırabilirsin. Yeni seçilen fotoğraf yalnızca açık formda tutulur.
-
-## 0.1.6.34 güncellemesi
-
-Gün arama, iş detayı ve haftalık çizelge aynı tarih açma yolunu kullanır. Aylık PDF önizlemesi, başarısız bir ay okumasını aynı pencereden yeniden başlatabilir.
-
-## 0.1.6.33 güncellemesi
-
-Maaşlar ekranından önceki bir ayın raporunu paylaşırken açık takvim kendi ayında kalır. Düşük performans kademelerinde yağmur ve kar çizimlerinin aralığı otomatik ayarlanır.
+**Sürüm 0.1.6.32** · Telefon ve masaüstü tarayıcıda çalışan şantiye puantaj defteri.
 
 ## 0.1.6.32 güncellemesi
 

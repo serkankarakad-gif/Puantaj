@@ -395,9 +395,10 @@ main{padding:14px 14px 150px;max-width:560px;margin:0 auto}
 #acilis{
   position:fixed;inset:0;z-index:9999;background:var(--asfalt);
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
-  animation:acilisGir .6s ease backwards;
+  animation:acilisGir .6s ease both;
 }
 @keyframes acilisGir{from{opacity:0}to{opacity:1}}
+@keyframes logoZipla{from{transform:scale(.4) rotate(-12deg);opacity:0}to{transform:scale(1) rotate(0);opacity:1}}
 
 /* ---------- BANKA KARTLARI ---------- */
 .banka-kart{
@@ -1358,6 +1359,7 @@ img, svg, canvas, video, table, pre{ max-width:100% }
 .selam-blok{ margin-bottom:12px }
 .selam-blok .buyuk{ font-size:25px; line-height:1.15 }
 .selam-blok .alt{ font-size:13px; margin-top:2px }
+#gunun-soz{ font-size:12.5px; line-height:1.45; margin-top:5px !important }
 
 /* Para kartı artık en üstteki kart: biraz daha nefes ve belirginlik */
 .banka-kart.sirket{ margin-bottom:12px }
@@ -3746,6 +3748,8 @@ main > section .kart h2::before{display:none}
   line-height:1.25;letter-spacing:-.035em;text-transform:none;
 }
 #goruntu-ana .selam-blok .alt{color:var(--soluk);font-size:12px;line-height:1.55}
+#goruntu-ana #gunun-soz{font-size:12px!important;color:var(--soluk)!important;
+  font-style:normal!important;opacity:.88}
 #goruntu-ana #rehber-kart{border:1px solid var(--cizgi)!important}
 #goruntu-ana #rehber-kart h2{font-weight:650}
 #goruntu-ana .bulut-durum{
@@ -4302,6 +4306,7 @@ main{max-width:780px;padding:18px 16px 112px;margin:auto}
 #goruntu-ana .selam-blok{padding:4px 0 16px;margin:0}
 #goruntu-ana .selam-blok .buyuk{font-family:var(--pd-font);font-size:clamp(29px,7.7vw,43px);font-weight:680;letter-spacing:-.065em;margin:5px 0 4px;line-height:1.08}
 #goruntu-ana .selam-blok .alt{font-size:12px;letter-spacing:.005em}
+#goruntu-ana #gunun-soz{display:none}
 #goruntu-ana .kart-serit{margin:0;gap:10px;align-items:flex-start}
 #goruntu-ana .kart-yuva{flex:0 0 100%;padding:0;min-width:0}
 #goruntu-ana #sirket-kart,#goruntu-ana #hesap-kart{isolation:isolate;position:relative;overflow:hidden;color:#fff9e9;border:1px solid #535449;border-radius:14px;padding:18px 18px 13px;background:#30352f;box-shadow:none}
@@ -4675,6 +4680,7 @@ html[data-tema="acik"] #ekran-giris .btn-sari,html[data-tema="acik"] .vip-kart-f
 .kasa-halka{position:absolute;border:1px solid var(--vip-edge);border-radius:50%;background:var(--vip-panel);box-shadow:inset 0 1px 5px #0003;will-change:transform}
 .kasa-halka:nth-child(even){background:var(--vip-key)}.kasa-halka.sirada{border-color:var(--vip-accent)}
 .kasa-halka span{position:absolute;top:50%;left:50%;width:18px;height:18px;margin:-9px;text-align:center;color:var(--vip-sub);font:650 clamp(8px,1.35dvh,13px)/18px var(--vip-mono)}
+.kasa-halka span.secili{color:var(--vip-accent);text-shadow:0 0 8px var(--vip-shadow)}
 #pin-ekran #pin-noktalar{position:absolute;inset:39%;z-index:2;margin:0;padding:0;display:flex;align-items:center;justify-content:center;align-content:center;flex-wrap:wrap;gap:3px;border-radius:50%;background:var(--vip-key);border:1px solid var(--vip-line)}
 #pin-ekran #pin-noktalar span{width:4px;height:4px;border:none;background:var(--vip-sub);opacity:.45;margin:0}
 #pin-ekran #pin-noktalar span.dolu{background:var(--vip-accent);opacity:1;box-shadow:0 0 5px var(--vip-shadow)}
@@ -4751,6 +4757,7 @@ html[data-tema="acik"] #ekran-giris .btn-sari,html[data-tema="acik"] .vip-kart-f
 .kasa-halka span{display:grid;place-items:center;width:24px;height:24px;margin:-12px;color:var(--vip-ink);opacity:.75;font:700 14px/1 var(--vip-mono)}
 .kasa-halka:nth-child(2) span{font-size:13px}.kasa-halka:nth-child(3) span{font-size:12px}.kasa-halka:nth-child(n+4) span{font-size:11px}
 .vip-kasa[data-adet="6"] .kasa-halka span{font-size:clamp(9px,2.6vw,12px)}
+.kasa-halka span.secili{color:var(--vip-accent);opacity:1;text-shadow:0 0 10px var(--vip-accent)}
 #pin-ekran #pin-noktalar{inset:38%;gap:4px}
 #pin-ekran #pin-noktalar span{width:5px;height:5px}
 @media(max-height:740px){#pin-ekran .vip-kasa{--diam:min(74vw,33dvh,300px)}}
@@ -4848,14 +4855,6 @@ body.pd-menu-open #pd-menu-kenar,body:has(#hava-tam-ekran:not(.gizli)) #pd-menu-
 #hava-simsek{height:min(27vh,214px)}
 .hava-bulut{left:0;top:-5px;width:200%;height:85%;background-size:50% 52%;background-repeat:repeat-x;background-position:left top;mask-image:linear-gradient(#000 0%,#000c 65%,transparent 100%);-webkit-mask-image:linear-gradient(#000 0%,#000c 65%,transparent 100%)}
 @media(prefers-reduced-motion:no-preference){.hava-bulut,html[data-hafif="1"] .hava-bulut{animation:pd-bulut-gecis 15s linear infinite}}
-@media(prefers-reduced-motion:no-preference){
-  #hava-gogu:not([data-bulut-motor]) .hava-bulut::after{
-    content:"";position:absolute;inset:4% -50% 12%;background-image:inherit;
-    background-size:25% 55%;background-position:8% top;background-repeat:repeat-x;
-    opacity:.25;animation:pd-bulut-uzak 24s linear infinite;
-  }
-  @keyframes pd-bulut-uzak{from{transform:translateX(0)}to{transform:translateX(-25%)}}
-}
 @keyframes pd-bulut-gecis{from{transform:translate3d(-50%,0,0)}to{transform:translate3d(0,0,0)}}
 
 /* 0.1.6.29: sade açılış (marka + ince çizgi). Renkler giriş temasından gelir. */
@@ -4866,9 +4865,7 @@ body.pd-menu-open #pd-menu-kenar,body:has(#hava-tam-ekran:not(.gizli)) #pd-menu-
 #acilis .acilis-cizgi{display:block;position:relative;overflow:hidden;width:120px;height:3px;border-radius:2px;background:var(--vip-edge,#363943)}
 #acilis .acilis-cizgi::after{content:"";position:absolute;inset:0;background:var(--vip-accent,#f5b942);transform:scaleX(0);transform-origin:left center;animation:acilisCizgi .95s ease-out .15s forwards}
 #acilis .acilis-surum-kimlik{left:0;right:0;text-align:center;color:var(--vip-sub,#aab5c5)}
-#acilis.acilis-kapaniyor{animation:none;opacity:0;pointer-events:none;transition:opacity .35s ease}
-@keyframes kasaDonus{from{transform:rotate(var(--bas-aci))}to{transform:rotate(var(--son-aci))}}
-#pin-ekran:not(.acik) .kasa-halka{will-change:auto}
+#acilis.acilis-kapaniyor{opacity:0;pointer-events:none;transition:opacity .35s ease}
 @keyframes acilisGiris{from{opacity:0;transform:translateY(8px) scale(.97)}to{opacity:1;transform:none}}
 @keyframes acilisCizgi{to{transform:scaleX(1)}}
 @media(prefers-reduced-motion:reduce){#acilis .acilis-marka{animation:none}#acilis .acilis-cizgi::after{animation:none;transform:scaleX(1)}#acilis.acilis-kapaniyor{transition:none}}
@@ -4888,12 +4885,3 @@ body.pd-menu-open #pd-menu-kenar,body:has(#hava-tam-ekran:not(.gizli)) #pd-menu-
 }
 /* Uzun listelerde görüş alanı dışındaki satırlara ayrı giriş animasyonu ayırma. */
 .liste li:nth-child(n+9){animation:none}
-
-/* Kasa ekranında adres yok. Giriş sırasında her hane aynı kilit simgesine döner. */
-#giris-arac-yeri .saha-hava,#pin-arac-yeri .saha-hava{display:none}
-#giris-arac-yeri #saha-arac-cubugu,#pin-arac-yeri #saha-arac-cubugu{justify-content:flex-end}
-.kasa-halka.kilitli{border-color:var(--vip-edge)}
-.kasa-halka.kilitli span::before{content:"";width:2px;height:6px;border-radius:2px;background:var(--vip-accent);opacity:.52}
-.kasa-halka.kilitli span.secili{opacity:1;filter:drop-shadow(0 0 4px var(--vip-shadow))}
-.kasa-halka.kilitli span.secili::before{width:10px;height:8px;margin-top:3px;opacity:1}
-.kasa-halka.kilitli span.secili::after{content:"";position:absolute;width:4px;height:5px;bottom:50%;border:2px solid var(--vip-accent);border-bottom:0;border-radius:5px 5px 0 0}

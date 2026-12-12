@@ -1,38 +1,3 @@
-## 0.1.6.37
-
-- PIN ekranı her açıldığında önceki doğrulama ve hata efektleri temizlenir. Girilen hane kilit simgesiyle gösterilir.
-- Para sayaçları, yağış, bulutlar ve araç animasyonları ekran görünürlüğüne ve hareket tercihine uyum sağlar. Arka plandan dönüldüğünde kartlar korunur.
-- Konum izleme kasa açılınca başlar. Yedek yer adı önbelleği artık yalnızca son bölge için oturum belleğinde çalışır.
-- Mikrofon izin yanıtları panelin durumuna göre işlenir. Gösterge göreli ses düzeyini dBFS cinsinden gösterir.
-- Gün formunda gecikmiş konum ve fotoğraf yanıtları başka güne taşınmaz. Ödeme ve masraf ekleri ana kayıtla birlikte yazılır.
-- Mali kayıt silme ve geri alma sırasında çakışma denetlenir. Beklenen ödemede aynı tahsilata iki kez dokunma koruması bulunur.
-- Ödeme verisi eksikse yıllık rapor uyarı verir. Yıl, haber ve video seçimlerinde önceki isteğin sonucu güncel seçime karışmaz.
-
-## 0.1.6.36
-
-- Camdaki hareketli damlalara hızla değişen bir biçim ve yarı saydam su izi eklendi.
-- Bulutlara iki hızda geçiş, yakındaki kar kristallerine düşerken yalpalama eklendi.
-- Para sayaçları birlikte çizilir ve ekran arka plana geçtiğinde tam tutarda durur.
-
-## 0.1.6.35
-
-- Şantiye seçimlerinde özel karakter içeren kimlikleri güvenle göster.
-- Gün kaydı ve fotoğraf için tek işlemde kaydetme, silme ve geri alma.
-- Başka bir cihazdan güncellenmiş gün kaydını açık formun üzerine yazmasına karşı koruma.
-
-## 0.1.6.34
-
-- Ay geçişinde geciken yanıtları ve kapanan gün isteklerini geçersiz kıl.
-- Ay kayıtları yüklenirken yanlış güne boş form açılmasını önle.
-- Hata veren ay dinleyicilerini PDF önizlemesinden yeniden başlat.
-- Sesli izin ve gelmeme komutlarında mevcut kayıt ve kilitli ay kontrolü ekle.
-
-## 0.1.6.33
-
-- Eski ayın ücret raporunu, seçilen dönemin günleri, masrafları ve FIFO ödemeleriyle hazırla. Paylaşım beklerken takvim ayını koru.
-- Dosya paylaşımı için yeni dokunuş gerektiğinde hazır PDF’yi kullan. Desteklenmeyen cihazlarda indirme sun.
-- Yağışta düşük cihaz kademelerinde çizimler arasına boşluk bırak ve hareketi geçen süreye göre ilerlet.
-
 ## 0.1.6.32
 
 Bakiye sayaçları, görünür yağış, yatay bulut hareketi, GPS adres yedeği ve haber/video köprüsü güncellendi. Maaş ayı açıldığında kalan alacak sıfırdan sayılır.
