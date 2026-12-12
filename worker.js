@@ -1,58 +1,56 @@
-/* ============================================================
-   PUANTAJ KÖPRÜSÜ — Cloudflare Worker
-   Ne işe yarar: Uygulamanın haber, video arama ve canlı yayın
-   bulma isteklerini güvenilir şekilde taşır.
-   Kurulum rehberi: KOPRU-KURULUM.md dosyasında.
-   ============================================================ */
+// Puantaj haber ve video köprüsü. Yayındaki uygulama kökeni girilebilir.
+const IZINLI_KAYNAK = "";
+const izinliKokenler = new Set(["https://news.google.com","https://www.youtube.com","https://m.youtube.com"]);
+const boyutSiniri = 6 * 1024 * 1024;
 
-/* !!! OPSİYONEL SIKILAŞTIRMA !!!
-   Uygulamanı yayınladığın adresi (örn. "https://puantaj.senin-adresin.com")
-   buraya yazarsan, köprünü SADECE senin uygulaman kullanabilir olur —
-   başka siteler bunu ücretsiz proxy olarak kullanıp kotanı tüketemez.
-   Boş bırakırsan (aşağıdaki gibi) herkese açık kalır, eskisi gibi çalışır. */
-const IZINLI_KAYNAK = ""; // örn: "https://puantaj-defterim.pages.dev"
-
+function hedefDogrula(ad, taban){
+  try{
+    const url = new URL(ad,taban);
+    if(!url.username && !url.password && izinliKokenler.has(url.origin)) return url;
+  }catch{}
+  return null;
+}
 export default {
-  async fetch(istek) {
-    const url = new URL(istek.url);
-    const hedef = url.searchParams.get("url");
-    const gelenKaynak = istek.headers.get("Origin") || "";
-    const acaoDeger = IZINLI_KAYNAK ? IZINLI_KAYNAK : "*";
-
-    /* Origin kısıtlaması aktifse ve istek başka bir siteden geliyorsa reddet */
-    if (IZINLI_KAYNAK && gelenKaynak && gelenKaynak !== IZINLI_KAYNAK) {
-      return new Response("izin yok", { status: 403 });
-    }
-
-    /* Güvenlik: köprü sadece bu adreslere gider, başkası kullanamaz */
-    const izinli = [
-      "https://news.google.com/",
-      "https://www.youtube.com/",
-      "https://m.youtube.com/"
-    ];
-    if (!hedef || !izinli.some(k => hedef.startsWith(k))) {
-      return new Response("izin yok", { status: 400 });
-    }
-
-    try {
-      const cevap = await fetch(hedef, {
-        headers: {
-          "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
-          "accept-language": "tr-TR,tr;q=0.9",
-          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+  async fetch(istek){
+    const basliklar = {
+      "access-control-allow-origin":IZINLI_KAYNAK || "*",
+      "content-type":"text/plain; charset=utf-8",
+      "x-content-type-options":"nosniff",
+      "content-security-policy":"default-src 'none'; sandbox",
+      "vary":"Origin"
+    };
+    const cevap = (govde,status) => new Response(govde,{status,headers:basliklar});
+    if(istek.method!=="GET")return cevap("Yalnızca GET desteklenir",405);
+    if(IZINLI_KAYNAK && istek.headers.get("Origin")!==IZINLI_KAYNAK)return cevap("İzin yok",403);
+    let hedef = hedefDogrula(new URL(istek.url).searchParams.get("url"));
+    if(!hedef)return cevap("Geçersiz adres",400);
+    const kontrol = new AbortController();
+    const zaman = setTimeout(()=>kontrol.abort(),12000);
+    try{
+      for(let adim=0;adim<4;adim++){
+        const sonuc = await fetch(hedef.href,{redirect:"manual",signal:kontrol.signal,headers:{"accept-language":"tr-TR,tr;q=0.9","accept":"text/html,application/xml,text/xml,*/*;q=0.4"}});
+        if([301,302,303,307,308].includes(sonuc.status)){
+          const adres=sonuc.headers.get("location");
+          await sonuc.body?.cancel();
+          hedef=adres && hedefDogrula(adres,hedef);
+          if(!hedef)return cevap("Yönlendirme desteklenmiyor",502);
+          continue;
         }
-      });
-      const govde = await cevap.arrayBuffer();
-      return new Response(govde, {
-        status: cevap.status,
-        headers: {
-          "content-type": cevap.headers.get("content-type") || "text/plain; charset=utf-8",
-          "access-control-allow-origin": acaoDeger,
-          "cache-control": "public, max-age=120"
+        if(!sonuc.ok){await sonuc.body?.cancel();return cevap("Kaynak yanıt vermedi",502);}
+        if(Number(sonuc.headers.get("content-length"))>boyutSiniri){await sonuc.body?.cancel();return cevap("İçerik çok büyük",413);}
+        const okur=sonuc.body?.getReader(), parcalar=[];
+        let toplam=0;
+        if(okur)while(true){
+          const {done,value}=await okur.read();
+          if(done)break;
+          toplam+=value.byteLength;
+          if(toplam>boyutSiniri){await okur.cancel();return cevap("İçerik çok büyük",413);}
+          parcalar.push(value);
         }
-      });
-    } catch (e) {
-      return new Response("hata", { status: 502 });
-    }
+        return cevap(new Blob(parcalar),200);
+      }
+      return cevap("Çok fazla yönlendirme",502);
+    }catch{return cevap("Kaynak alınamadı",502);}
+    finally{clearTimeout(zaman);}
   }
 };

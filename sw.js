@@ -1,10 +1,10 @@
 /* Puantaj Defterim — sürümün sayfası, stili ve kodu birlikte devralınır. */
-const SW_SURUM = "0.1.6.31";
+const SW_SURUM = "0.1.6.37";
 const KAPSAM = self.registration.scope;
 const KASA_ON_EK = "puantaj-defter:"+new URL(KAPSAM).pathname+":";
 const KASA = KASA_ON_EK+SW_SURUM;
 const DOSYALAR = ["index.html","style.css","app.js","firebase-config.js","sabitler.js",
-  "manifest.webmanifest","pin-arka-fotograf.jpg","font-liberationsans-regular.js","font-liberationsans-bold.js"];
+  "manifest.webmanifest","pin-arka-fotograf.webp","font-liberationsans-regular.js","font-liberationsans-bold.js"];
 const varliklar = new Set(DOSYALAR.map(ad=>new URL(ad,KAPSAM).href));
 const indeks = new URL("index.html",KAPSAM).href;
 self.addEventListener("install",event=>{
@@ -147,11 +147,17 @@ self.addEventListener("periodicsync", e => {
 
 self.addEventListener("notificationclick", e => {
   e.notification.close();
-  const hedef = (e.notification.data && e.notification.data.url) || "./";
-  e.waitUntil(
-    clients.matchAll({ type: "window", includeUncontrolled: true }).then(liste => {
-      for(const c of liste){ if("focus" in c) return c.focus(); }
-      return clients.openWindow(hedef);
-    })
-  );
+  let hedef = new URL("./",KAPSAM);
+  try{
+    const istenen = new URL(e.notification.data?.url || "./",KAPSAM);
+    if(istenen.origin===self.location.origin && (istenen.pathname===hedef.pathname || istenen.pathname===new URL(indeks).pathname))hedef=istenen;
+  }catch{}
+  e.waitUntil((async()=>{
+    const liste=await clients.matchAll({type:"window",includeUncontrolled:true});
+    for(const c of liste){
+      const acik=new URL(c.url);
+      if([KAPSAM,indeks].includes(acik.origin+acik.pathname) && acik.search===hedef.search && acik.hash===hedef.hash)return c.focus();
+    }
+    return clients.openWindow(hedef.href);
+  })());
 });

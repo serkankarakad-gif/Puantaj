@@ -3,6 +3,8 @@
 Haberler / video arama / A Spor bazen açılmıyorsa sebep halka açık köprülerin
 yoğunluğudur. Kendi köprünü kurunca bu dertler biter.
 
+Köprü isteğe bağlıdır. 0.1.6.32 sürümünde GET istekleri, izinli hedefe giden yönlendirmeler ve boyut sınırı doğrulanır. Mevcut bir Worker kullanıyorsan bu değişiklikler worker.js dosyasını o Worker’a yayımladığında devreye girer.
+
 ## Adımlar
 
 1. **https://dash.cloudflare.com** adresine gir → ücretsiz hesap aç
@@ -18,7 +20,7 @@ yoğunluğudur. Kendi köprünü kurunca bu dertler biter.
 
 ## Adresi uygulamaya tanıt
 
-**app.js** dosyasını aç, "OZEL_KOPRU" diye arat (5350. satır civarı) ve şu satırı bul:
+**app.js** dosyasını aç, "OZEL_KOPRU" diye arat ve şu satırı bul:
 
 ```js
 const OZEL_KOPRU = "";

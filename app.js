@@ -44,6 +44,8 @@ function gunHucreVurgula(id){
 
 /* Kaydetme onayı: ekranın ortasında kısa bir yeşil tik damgası */
 function kayitTikGoster(){
+  if(hareketTercihi.matches||document.hidden)return;
+  document.querySelector(".kayit-tik")?.remove();
   const d = document.createElement("div");
   d.className = "kayit-tik";
   d.textContent = "✓";
@@ -184,9 +186,11 @@ let db=null, auth=null, kullanici=null;
 /* 0.1.4.6: Hesap girişi önce, zorunlu PIN sonra. Ekran kilidi açılmadan veri dinleyicisi başlamaz. */
 let sifreOnayliUid=null;
 let aktifYil, aktifAy;                 // gösterilen ay
-let ayarlar = { yevmiye:0, mesaiUcret:0, ekGunluk:0, saatUcret:0, gunlukSaat:8,
+const bosAyarlar = ()=>({ yevmiye:0, mesaiUcret:0, ekGunluk:0, saatUcret:0, gunlukSaat:8,
                 calismaTipi:"yevmiye", hedef:0, kapali:[], santiye:"", santiyeler:[],
-                pazarZam:0, tatilZam:0, parcaBirim:"adet", parcaFiyat:0, belgeler:[], geceZam:0, isler:[], profilFoto:"" };
+                pazarZam:0, tatilZam:0, parcaBirim:"adet", parcaFiyat:0, belgeler:[], geceZam:0, isler:[], profilFoto:"" });
+let ayarlar=bosAyarlar();
+let aySecimSirasi=0, ayDinlemeSirasi=0, ayOkumaHatasi=false;
 let girdiler = {};                     // { "2026-07-08": {...} }
 let odemeler = [];                     // bu ayın ödemeleri
 let borclar = [];                      // tüm borç kayıtları
@@ -199,6 +203,7 @@ let masraflar = [];                    // bu ayın iş masrafları
 let hesapDurum = null;                 // Hesabım kartı: {acik, profil, harcamalar, giden, gelen, hata}
 let hesapSonYukleme = 0;
 let yoklamaOnbellek = {};              // "uid|tarih" → {durum, ad, not, ts} — patronun cevabı (PDF/rapor için)
+let raporPaylasimSirasi = 0;
 let raporKaynagi = null;               // {odemeler:[...], masraflar:[...]} | null
 let ekipListe = [];                    // ekipteki işçiler
 let masrafSeciliKategori = "malzeme";  // masraf ekleme formunda seçili kategori
@@ -222,7 +227,7 @@ let yilSon = null;                     // son yüklenen yıl özeti (paylaşım 
 let sirketOzet = null;                 // tüm zamanlar {hakedis, alinan}
 let maaslarVeri = null;                // "Maaşlar" ekranı için ay bazlı veri {ay: {hak, alinan, gun, mesai, odemeler}}
 let havaVeriSon = null;                // en son çekilen hava durumu verisi (tam ekran için)
-let dinleyiciGirdi=null, dinleyiciOdeme=null, dinleyiciAyar=null, dinleyiciBorc=null, dinleyiciCuzdan=null, dinleyiciNot=null, dinleyiciMasraf=null, dinleyiciEkip=null;
+let dinleyiciGirdi=null, dinleyiciOdeme=null, dinleyiciAyar=null, dinleyiciBorc=null, dinleyiciNot=null, dinleyiciMasraf=null, dinleyiciEkip=null;
 let modalTarih=null, modalDurum=null;
 let aktifGoruntu="puantaj";
 let oturumIlerle, pinOnayiTamamla;
@@ -299,7 +304,9 @@ function basla(){
     const u=auth.currentUser;
     if(!u || !kullanici || u.uid!==kullanici.uid || pinBekleyenUid!==u.uid) return;
     pinBekleyenUid=null;
-    if(acikUid===u.uid){$("#ekran-uygulama").classList.remove("gizli");return;}
+    if(acikUid===u.uid){
+      $("#ekran-uygulama").classList.remove("gizli");gunDevriKontrol();tumVeriDinle();anaTazele();return;
+    }
     acikUid=u.uid;
     $("#ekran-giris").classList.add("gizli");
     $("#ekran-uygulama").classList.remove("gizli");
@@ -308,6 +315,7 @@ function basla(){
       kokRef().set({ad: u.displayName||""},{merge:true}).catch(()=>{});
       /* Derin link: #kisi=uid ile gelindiyse o kişiyi aç */
       setTimeout(()=>{
+        if(kullanici?.uid!==u.uid||acikUid!==u.uid||pinBekleyenUid)return;
         const hk = location.hash||"";
         if(hk==="#bugun"){
           history.replaceState(null,"",location.pathname);
@@ -348,10 +356,20 @@ function basla(){
       if(v!==window.__SURUM) yenilikTamAc(window.__SURUM);
     }catch(_){yenilikTamAc(window.__SURUM);}
   };
+  function ozelPencereleriKapat(){
+    araclariDurdur();kutlamayiBitir();
+    aySecimSirasi++;
+    raporPaylasimSirasi++;
+    raporOnizlemeyiKapat();
+    for(const dialog of document.querySelectorAll("dialog[open]"))dialog.close();
+    ayDetayKapat();
+    if($("#gun-modal").classList.contains("acik"))modalKapat();
+    $("#foto-buyuk").style.display="none";
+  }
   function kasaKilitle(){
     if(!auth.currentUser||acikUid!==auth.currentUser.uid)return;
     if(document.body.classList.contains("pd-menu-open"))$("#pd-menu-kapat").click();
-    if($("#pdf-gonderim").open) $("#pdf-gonderim").close();
+    ozelPencereleriKapat();
     pinBekleyenUid=acikUid;
     $("#ekran-uygulama").classList.add("gizli");
     window.pinEkraniHazirla();
@@ -361,8 +379,7 @@ function basla(){
   $("#btn-oturum-devam").addEventListener("click",()=>oturumIlerle(false));
   auth.onAuthStateChanged(u=>{
     if(!u || (kullanici && kullanici.uid!==u.uid)){
-      if($("#pdf-gonderim").open) $("#pdf-gonderim").close();
-      raporOnizlemeyiKapat(); gunFormu=null; modalTarih=null; modalKapat();
+      ozelPencereleriKapat();gunFormu=null;modalTarih=null;
       aylikGirdiKimligi=""; aylikMasrafKimligi=""; haftaDonemi=""; haftalikMod=false;
       tumVeriBirak(true);
       dinleyicileriKapat();
@@ -386,18 +403,19 @@ function basla(){
 }
 
 function dinleyicileriKapat(){
+  ayDinlemeSirasi++;
+  girdiler={};masraflar=[];odemeler=[];
   if(dinleyiciKart) dinleyiciKart();
   if(dinleyiciGirdi) dinleyiciGirdi();
   if(dinleyiciOdeme) dinleyiciOdeme();
   if(dinleyiciAyar) dinleyiciAyar();
   if(dinleyiciBorc) dinleyiciBorc();
-  if(dinleyiciCuzdan) dinleyiciCuzdan();
   if(dinleyiciNot) dinleyiciNot();
   if(dinleyiciMasraf) dinleyiciMasraf();
   if(dinleyiciEkip) dinleyiciEkip();
   if(dinleyiciPlan) dinleyiciPlan();
   if(dinleyiciBeklenen) dinleyiciBeklenen();
-  dinleyiciKart=dinleyiciGirdi=dinleyiciOdeme=dinleyiciAyar=dinleyiciBorc=dinleyiciCuzdan=dinleyiciNot=dinleyiciMasraf=dinleyiciEkip=dinleyiciPlan=dinleyiciBeklenen=null;
+  dinleyiciKart=dinleyiciGirdi=dinleyiciOdeme=dinleyiciAyar=dinleyiciBorc=dinleyiciNot=dinleyiciMasraf=dinleyiciEkip=dinleyiciPlan=dinleyiciBeklenen=null;
   baslatmalariSifirla();  /* ertelenen dinleyiciler bir sonraki girişte tekrar başlayabilsin */
 }
 
@@ -657,7 +675,7 @@ function planSantiyeSecDoldur(){
   if((ayarlar.santiyeler||[]).length){
     secAlan.classList.remove("gizli");
     sec.innerHTML = '<option value="">Şantiye seçme (genel)</option>' +
-      ayarlar.santiyeler.map(s=> '<option value="'+s.id+'">'+esc(s.ad)+'</option>').join("");
+      ayarlar.santiyeler.map(s=> '<option value="'+esc(s.id)+'">'+esc(s.ad)+'</option>').join("");
   }else{
     secAlan.classList.add("gizli");
     sec.innerHTML = "";
@@ -1241,14 +1259,27 @@ function odemeleriAyaGoreDoldur(){
   odemeler = [];
   tumOdemelerQS.forEach(doc=>{
     const v = doc.data();
-    if(odemeAyi(v) === hedefAy) odemeler.push({id:doc.id, ...v});
+    if(odemeAyi(v) === hedefAy) odemeler.push({...v,id:doc.id});
   });
   odemeler.sort((a,b)=> a.tarih < b.tarih ? 1 : -1);
   hepsiniCiz();
 }
-function ayiYukle(){
-  const donemOkumaKimligi=raporDonemKimligi();
-  aylikGirdiKimligi=""; aylikMasrafKimligi="";
+function ayiYukle(hazirGirdiler){
+  aySecimSirasi++;
+  const sira=++ayDinlemeSirasi, donemOkumaKimligi=raporDonemKimligi();
+  const gecerli=()=>sira===ayDinlemeSirasi && kullanici && donemOkumaKimligi===raporDonemKimligi();
+  function okumaHatasi(e){
+    if(!gecerli())return;
+    ayOkumaHatasi=true;
+    if(raporOturumu?.ayBekliyor)raporDonemiGoster(raporOturumu.secim);
+    hataGoster(e);
+  }
+  const ayniGirdiler=aylikGirdiKimligi===donemOkumaKimligi;
+  if(hazirGirdiler || !ayniGirdiler)girdiler=hazirGirdiler || {};
+  if(aylikMasrafKimligi!==donemOkumaKimligi)masraflar=[];
+  if(!tumOdemelerQS)odemeler=[];
+  ayOkumaHatasi=false;
+  aylikGirdiKimligi=hazirGirdiler?donemOkumaKimligi:""; aylikMasrafKimligi="";
   if(raporOturumu && raporOturumu.key!==donemOkumaKimligi)raporOnizlemeyiKapat();
   if(dinleyiciGirdi) dinleyiciGirdi();
   odemeAitAySecDoldur();
@@ -1261,27 +1292,27 @@ function ayiYukle(){
     .where(firebase.firestore.FieldPath.documentId(), ">=", bas)
     .where(firebase.firestore.FieldPath.documentId(), "<=", son)
     .onSnapshot(qs=>{
-      if(!kullanici || donemOkumaKimligi!==raporDonemKimligi())return;
+      if(!gecerli())return;
       aylikGirdiKimligi=donemOkumaKimligi;
       girdiler = {};
       qs.forEach(doc=> girdiler[doc.id] = {...doc.data(),id:doc.id});
       $("#izin-uyari").classList.add("gizli");
       hepsiniCiz();
       anaTazele();   /* gün işlenince ana ekrandaki para da anında güncellensin */
-    }, hataGoster);
+    }, okumaHatasi);
 
   if(dinleyiciMasraf) dinleyiciMasraf();
   dinleyiciMasraf = kokRef().collection("masraflar")
     .where("tarih", ">=", bas).where("tarih", "<=", son)
     .onSnapshot(qs=>{
-      if(!kullanici || donemOkumaKimligi!==raporDonemKimligi())return;
+      if(!gecerli())return;
       aylikMasrafKimligi=donemOkumaKimligi;
       masraflar = [];
-      qs.forEach(doc=> masraflar.push({id:doc.id, ...doc.data()}));
+      qs.forEach(doc=> masraflar.push({...doc.data(),id:doc.id}));
       masraflar.sort((a,b)=> a.tarih < b.tarih ? 1 : -1);
       masrafCiz();
       hepsiniCiz();
-    }, hataGoster);
+    }, okumaHatasi);
 
   if(aktifGoruntu==="ekip") ekipOzetYukle();
   if(aktifGoruntu==="kisiler" && seciliKisi) kisiVeriYukle();
@@ -1291,10 +1322,12 @@ function ayiYukle(){
   if(tumOdemelerQS){
     odemeleriAyaGoreDoldur();
   }else{
+    hepsiniCiz();
     kokRef().collection("odemeler").get().then(qs=>{
+      if(!gecerli())return;
       if(!tumOdemelerQS){ tumOdemelerQS = qs; }
       odemeleriAyaGoreDoldur();
-    }).catch(hataGoster);
+    }).catch(e=>{if(gecerli())hataGoster(e);});
   }
 }
 /* 💸 Maaş gününe kaç gün kaldı? (kısa aylarda ay sonuna çekilir, geçtiyse gelecek ay) */
@@ -1315,8 +1348,10 @@ let anaTazeleZ = null;
 function anaTazele(){
   clearTimeout(anaTazeleZ);
   anaTazeleZ = setTimeout(()=>{
-    if(aktifGoruntu==="ana") anaYukle();
-    else if(aktifGoruntu==="ozet") ozetDetayYukle();
+    if(!kullanici || document.hidden || $("#ekran-uygulama").classList.contains("gizli"))return;
+    if(aktifGoruntu==="ana")anaYukle();
+    else if(aktifGoruntu==="ozet")ozetDetayYukle();
+    else if(aktifGoruntu==="maaslar")maaslarListCiz();
   }, 300);
 }
 
@@ -1486,21 +1521,6 @@ function notCiz(){
   });
 }
 
-/* Not: "Günün sözü" havuzu (eski SOZLER dizisi ve gununSozCiz()) kaldırıldı —
-   içeriği aşağıdaki GUNUN_ICERIK havuzuna taşındı, artık gununIpucuEkle() tek
-   noktadan (daha zengin: söz + fıkra + bilgi karışık) besleniyor. */
-/* Eskiden ayrı bir "gunun-karti" kartında (fıkra/ipucu/söz karışık, daha zengin
-   bir havuz) gösteriliyordu — selam-blok'taki gunun-soz ile aynı işi iki kere
-   yapıyordu. Artık tek yerde, zengin havuzdan. */
-function gununIpucuEkle(){
-  const el = $("#gunun-soz"); if(!el) return;
-  const simdi = new Date();
-  const yilBasi = new Date(simdi.getFullYear(), 0, 1);
-  const gunNo = Math.floor((simdi - yilBasi) / 86400000);
-  const ic2 = GUNUN_ICERIK[gunNo % GUNUN_ICERIK.length];
-  el.textContent = ic2.t + ": " + ic2.m;
-}
-
 /* ---------- Usta seviyesi ---------- */
 const SEVIYELER = [
   {ad:"Çırak",    ikon:"🧹", min:0},
@@ -1651,6 +1671,10 @@ let havaSonKontrol=0,havaSonOlcum=0,havaYer="",havaIstegi=null,havaNesli=0,havaK
 // Küçük bir yüzeyde seyrek çizilen bulut dokusu. Düşük kapasiteli cihazda mevcut görsel kullanılır.
 function bulutDokusu(canvas){
  const kutu=canvas.parentElement;
+ let olcuKirli=true;
+ const olcuDegisti=()=>{olcuKirli=true;};
+ if(window.ResizeObserver)new ResizeObserver(olcuDegisti).observe(kutu);
+ window.addEventListener("resize",olcuDegisti,{passive:true});
  let gl,p,u={},timer=0,durum="",bozuk=false,bas=performance.now(),son=0,yavas=0,ucuz=false,parlama=-1e6,merkez=.5;
  function kur(){
   gl=canvas.getContext("webgl",{alpha:true,premultipliedAlpha:true,antialias:false,depth:false,stencil:false,powerPreference:"low-power"});if(!gl)return false;
@@ -1672,25 +1696,30 @@ float cloudShape(vec2 p,float t){
 }
 void main(){
  float yTop=1.-uv.y,aspect=uRes.x/max(uRes.y,1.);
- vec2 p=vec2(uv.x*aspect*1.45,yTop*2.15);
- float n=cloudShape(p,uTime),nLit=cloudShape(p+vec2(-.08,-.14),uTime);
+ vec2 p=vec2((uv.x-uTime*.065)*aspect*1.45,yTop*2.15);
+ float n=cloudShape(p,uTime*.065),nLit=cloudShape(p+vec2(-.08,-.14),uTime*.065);
  bool sunny=uMode<.5,snow=uMode>1.5,covered=uMode>2.5;
  float coverage=sunny?mix(.46,.36,uDensity):snow?mix(.36,.26,uDensity):mix(.32,.22,uDensity);
  float cloud=smoothstep(coverage,coverage+.36,n),fade=1.-smoothstep(.12,1.,yTop);
  float light=clamp((n-nLit)*2.6+.52,0.,1.);
  vec3 top=sunny?vec3(.96,.94,.90):snow?vec3(.82,.87,.94):vec3(.58,.64,.74);
  vec3 bot=sunny?vec3(.56,.61,.70):snow?vec3(.36,.43,.54):vec3(.16,.19,.25);
- float op=sunny?.52:snow?.60:.68;
- if(covered){top=vec3(.76,.80,.86);bot=vec3(.35,.40,.49);op=.53;}
+ float op=sunny?.36:snow?.43:.48;
+ if(covered){top=vec3(.76,.80,.86);bot=vec3(.35,.40,.49);op=.39;}
  vec3 col=mix(bot,top,light);
  vec2 cur=vec2(uv.x*aspect,yTop);
  if(uLightning>.005){float glow=exp(-length(cur-vec2(uLightningX*aspect,.25))*2.4)*uLightning;col+=vec3(.62,.84,1.)*glow*(.65+cloud*.9);}
- float alpha=cloud*fade*op;
- if(sunny){float ds=length(cur-vec2(.77*aspect,.24));float halo=exp(-ds*2.9)*.55,mid=exp(-ds*8.5)*.65,core=1.-smoothstep(.035,.13,ds);
+ // Uzak bulut örtüsü ön sıradan daha yavaş sürüklenir.
+ float distant=noise(vec2((uv.x-uTime*.019)*aspect*2.8,yTop*4.2+5.3));
+ float veil=smoothstep(.42,.85,distant)*fade*.13;
+ float front=cloud*fade*op;
+ float alpha=front+veil*(1.-front);
+ col=(col*front+mix(bot,top,.68)*veil*(1.-front))/max(.001,alpha);
+ if(sunny){float ds=length(cur-vec2(.68*aspect,.12));float halo=exp(-ds*2.9)*.55,mid=exp(-ds*8.5)*.65,core=1.-smoothstep(.064,.081,ds);
  vec3 sun=vec3(1.,.66,.22)*halo+vec3(1.,.84,.45)*mid+vec3(1.,.97,.86)*core;
- float sunA=clamp((halo*.85+mid*.9+core)*fade,0.,.88);
+ float sunA=clamp((halo*.65+mid*.72+core)*fade,0.,.98);
  col+=vec3(1.,.86,.55)*exp(-ds*3.2)*(1.-cloud*.45)*.55;
- col=mix(sun,col,alpha);alpha=clamp(sunA*(1.-alpha*.65)+alpha,0.,.86);}
+ float combined=alpha+sunA*(1.-alpha);col=(col*alpha+sun*sunA*(1.-alpha))/max(.001,combined);alpha=combined;}
  gl_FragColor=vec4(col*alpha,alpha);
 }
 `);
@@ -1705,20 +1734,26 @@ void main(){
    if(!durum||document.hidden||bozuk||hareketTercihi.matches||document.documentElement.dataset.hafif==="1"){dur();return;}
    try{
      if(!p&&!kur())throw Error();
-     canvas.hidden=false;
+     if(canvas.hidden){canvas.hidden=false;olcuKirli=true;}
      const now=performance.now(),ms=ucuz?100:33;
      if(son&&now-son>ms*2.5)yavas++;else yavas=Math.max(0,yavas-1);
-     if(yavas>=6){if(ucuz){bozuk=true;dur();return;}ucuz=true;yavas=0;}son=now;
-     const w=Math.min(ucuz?160:292,Math.max(96,Math.round(innerWidth*.60))),h=Math.max(1,Math.round(w*canvas.clientHeight/Math.max(1,canvas.clientWidth)));
-     if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
-     gl.viewport(0,0,w,h);gl.uniform2f(u.uRes,w,h);gl.uniform1f(u.uTime,(now-bas)/1000);
+     if(yavas>=6){if(ucuz){bozuk=true;dur();return;}ucuz=true;olcuKirli=true;yavas=0;}
+     son=now;
+     if(olcuKirli){
+       const w=Math.min(ucuz?160:292,Math.max(96,Math.round(innerWidth*.60)));
+       const h=Math.min(420,Math.max(1,Math.round(w*canvas.clientHeight/Math.max(1,canvas.clientWidth))));
+       if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
+       gl.viewport(0,0,w,h);gl.uniform2f(u.uRes,w,h);olcuKirli=false;
+     }
+     gl.uniform1f(u.uTime,(now-bas)/1000);
      gl.uniform1f(u.uMode,durum==="gunes"?0:durum==="kar"?2:durum==="bulut"?3:1);
      gl.uniform1f(u.uDensity,.85);gl.uniform1f(u.uLightning,Math.exp(-Math.max(0,now-parlama)/140));gl.uniform1f(u.uLightningX,merkez);
-     gl.drawArrays(gl.TRIANGLES,0,3);kutu.dataset.bulutMotor="webgl";
+     gl.drawArrays(gl.TRIANGLES,0,3);
+     if(kutu.dataset.bulutMotor!=="webgl")kutu.dataset.bulutMotor="webgl";
      timer=setTimeout(ciz,ms);
    }catch{bozuk=true;dur();}
  }
- function baslat(yeni){dur();durum=yeni;if(!yeni||bozuk||document.hidden||hareketTercihi.matches||document.documentElement.dataset.hafif==="1")return;
+ function baslat(yeni){dur();durum=yeni;olcuKirli=true;yavas=0;if(!yeni||bozuk||document.hidden||hareketTercihi.matches||document.documentElement.dataset.hafif==="1")return;
    ucuz=ucuz||(navigator.hardwareConcurrency>0&&navigator.hardwareConcurrency<=4)||(navigator.deviceMemory>0&&navigator.deviceMemory<=3);ciz();}
  canvas.addEventListener("webglcontextlost",e=>{e.preventDefault();bozuk=true;dur();});
  canvas.addEventListener("webglcontextrestored",()=>{p=null;bozuk=false;baslat(durum);});
@@ -1728,7 +1763,7 @@ void main(){
 function havaGoguKur(){
   const bulut=bulutDokusu($("#hava-bulut-dokusu"));
   const kat=$("#hava-gogu"),svg=$("#hava-simsek"),ana=$("#simsek-ana"),dal=$("#simsek-dal");
-  const sesBtn=$("#hava-gok-sesi");let mod="",firtina=false,sonraki=0,sesZamani=0,kapanis=0,ctx=null,oynayan=null,sesli=false,aciliyor=false;
+  const sesBtn=$("#hava-gok-sesi");let mod="",firtina=false,sonraki=0,sesZamani=0,kapanis=0,ctx=null,sesli=false,aciliyor=false;
   try{sesli=localStorage.getItem("pd-hava-gok-sesi")==="1";}catch{}
   function etiket(){sesBtn.setAttribute("aria-pressed",String(sesli));sesBtn.textContent="Yağmur ve gök gürültüsü sesi "+(sesli?"açık":"kapalı");}
   let beyaz,koyu,yagisSes;
@@ -1762,25 +1797,29 @@ function havaGoguKur(){
     }catch{}
   }
   function sustur(){clearTimeout(sesZamani);for(const src of calan){try{src.stop();}catch{}}calan.clear();}
-  function gurle(){
+  function gurle(mesafe=1.1){
     if(!firtina||!sesli||document.hidden||ctx?.state!=="running")return;
     gurultu();const t=ctx.currentTime;
-    const yakin=Math.random()>.38;
-    const ton=(buf,hz,son,attack,peak,sure)=>{
+    const yakin=mesafe<1;
+    const ton=(buf,hz,son,attack,peak,sure,gecikme=0)=>{
+      const t=ctx.currentTime+gecikme;
       const {src,fil,gain}=sesYolu(buf,"lowpass",hz);calan.add(src);
       fil.frequency.setValueAtTime(hz,t);fil.frequency.exponentialRampToValueAtTime(son,t+sure);
       gain.setValueAtTime(.001,t);gain.exponentialRampToValueAtTime(peak,t+attack);
       if(sure>2){gain.exponentialRampToValueAtTime(peak*.45,t+1);gain.exponentialRampToValueAtTime(peak*.67,t+1.38);}
-      gain.exponentialRampToValueAtTime(.001,t+sure);src.start(t);src.stop(t+sure+.02);
+      gain.exponentialRampToValueAtTime(.001,t+sure);src.loop=true;src.start(t,Math.random()*2);src.stop(t+sure+.02);
     };
     if(yakin)ton(beyaz,1150,160,.035,.40,.55);
-    ton(koyu,yakin?330:230,72,.20,yakin?.90:.68,3.85);
+    ton(koyu,yakin?470:280,78,.14,yakin?.72:.52,3.2);
+    ton(beyaz,yakin?740:460,145,.12,.14,1.1,.23+mesafe*.11);
+    ton(koyu,260,58,.38,.36,3.65,.65+mesafe*.42);
   }
   function pasif(){clearTimeout(sonraki);clearTimeout(kapanis);sustur();svg.classList.remove("parliyor");}
   function cak(){
     if(!firtina||document.hidden)return;
     if(hareketTercihi.matches){gurle();sonraki=setTimeout(cak,23000+Math.random()*15000);return;}
-    const x=54+Math.random()*28;svg.style.left=x+"%";bulut.simsek(x/100);
+    const mesafe=.36+Math.random()*1.45;
+    const x=25+Math.random()*56;svg.style.left=x+"%";bulut.simsek(x/100);
     // Ortak bir kanalın orta noktalarını kaydırarak iri kırılmalar ve ince kıvrımlar üret.
     function kanal(a,b,derinlik,sapma){
       let yol=[a,b];
@@ -1807,10 +1846,20 @@ function havaGoguKur(){
       const k=5+Math.floor(Math.random()*6),[mx,my]=q[k];
       lifler.push(mm(kanal(q[k],[mx+dir*uz*.59,my+uz*.22],3,.54)));
     }
+    // İki kenarı uçta birleşen sıcak çekirdek.
+    const sol=[],sag=[];
+    p.forEach(([px,py],i)=>{
+      const [qx,qy]=p[Math.min(p.length-1,i+1)], [ax,ay]=p[Math.max(0,i-1)];
+      const len=Math.hypot(qx-ax,qy-ay)||1;
+      const r=(1.45/(.8+mesafe*.24))*(1-i/(p.length-1))**.72;
+      sol.push([px+(qy-ay)*r/len,py-(qx-ax)*r/len]);
+      sag.push([px-(qy-ay)*r/len,py+(qx-ax)*r/len]);
+    });
+    $("#simsek-cekirdek").setAttribute("d",mm(sol.concat(sag.reverse()))+" Z");
     ana.setAttribute("d",mm(p));dal.setAttribute("d",dallar.join(" "));
     $("#simsek-lif").setAttribute("d",lifler.join(" "));$("#simsek-kok").setAttribute("d",mm(p.slice(0,21)));
     svg.classList.add("parliyor");kapanis=setTimeout(()=>svg.classList.remove("parliyor"),800);
-    if(sesli)sesZamani=setTimeout(gurle,820+Math.random()*1250);
+    if(sesli)sesZamani=setTimeout(()=>gurle(mesafe),mesafe*2900);
     sonraki=setTimeout(cak,19000+Math.random()*19000);
   }
   function ayarla(yeni,simsek){
@@ -1939,13 +1988,12 @@ function turkiyeYerAlanlari(v){
 }
 
 /* BigDataCloud küçük köylerde köy/mahalle kaydı vermezse OpenStreetMap (Nominatim) ile tamamlanır.
-   Yalnızca o durumda, en fazla saniyede 1 istek, sonuç 7 gün saklanır (aynı ~110 m'lik karede tekrar sorulmaz). */
-let osmSonIstek=0;
-function osmOnbellek(){try{return JSON.parse(localStorage.getItem("pd-osm-yer")||"{}")||{};}catch{return {};}}
+   Yalnızca son yer adı açık oturumda 30 dakika yeniden kullanılabilir. */
+let osmSonIstek=0,sonOsmYeri=null;
 async function osmYerAlanlari(lat,lon){
-  if(!OSM_YER_YEDEGI)return null;
-  const anahtar=lat.toFixed(3)+","+lon.toFixed(3), kayit=osmOnbellek(), k=kayit[anahtar];
-  if(k&&Date.now()-k.t<7*864e5)return k.v;
+  if(!OSM_YER_YEDEGI||!havaOturumuAcik())return null;
+  const anahtar=lat.toFixed(3)+","+lon.toFixed(3), nesil=konumNesli;
+  if(sonOsmYeri?.anahtar===anahtar&&Date.now()-sonOsmYeri.t<1800000)return sonOsmYeri.v;
   const simdi=Date.now();if(simdi-osmSonIstek<1100)return null;osmSonIstek=simdi;
   const iptal=new AbortController(), zaman=setTimeout(()=>iptal.abort(),6000);
   try{
@@ -1953,13 +2001,9 @@ async function osmYerAlanlari(lat,lon){
     if(!r.ok)throw Error();
     const j=await r.json(), a=j&&j.address;
     if(!a||String(a.country_code||"").toLowerCase()!=="tr")return null;
-    const v={koy:a.village||"",mahalle:a.suburb||a.neighbourhood||a.quarter||"",mevki:a.hamlet||a.isolated_dwelling||a.town||""};
-    try{
-      kayit[anahtar]={t:Date.now(),v};
-      const anahtarlar=Object.keys(kayit);
-      if(anahtarlar.length>40)for(const x of anahtarlar.sort((p,q)=>kayit[p].t-kayit[q].t).slice(0,anahtarlar.length-40))delete kayit[x];
-      localStorage.setItem("pd-osm-yer",JSON.stringify(kayit));
-    }catch{}
+    const v={il:a.province||a.state||"",ilce:a.county||a.town_district||a.district||"",koy:a.village||"",mahalle:a.suburb||a.neighbourhood||a.quarter||"",mevki:a.hamlet||a.isolated_dwelling||a.town||""};
+    if(nesil!==konumNesli||!havaOturumuAcik())return null;
+    sonOsmYeri={anahtar,t:Date.now(),v};
     return v;
   }catch{return null;}finally{clearTimeout(zaman);}
 }
@@ -1968,10 +2012,12 @@ function osmBirlestir(a,o){
   const koy=a.koy||al(o.koy), mahalle=a.mahalle||al(o.mahalle);
   let mevki=a.mevki||al(o.mevki);
   if(mevki&&[koy,mahalle].some(k=>yerAyni(k,mevki)))mevki="";
-  return yerAlaniniKur({il:a.il,ilce:a.ilce,koy,mahalle,mevki});
+  return yerAlaniniKur({il:a.il||o.il,ilce:a.ilce||o.ilce,koy,mahalle,mevki});
 }
 
 async function turkiyeGpsAdresi(lat,lon){
+  if(!havaOturumuAcik())return {ad:""};
+  const nesil=konumNesli;
   const params=new URLSearchParams({latitude:lat.toFixed(5),longitude:lon.toFixed(5),localityLanguage:"tr"});
   const iptal=new AbortController(), zaman=setTimeout(()=>iptal.abort(),7500);
   let veri;
@@ -1979,10 +2025,16 @@ async function turkiyeGpsAdresi(lat,lon){
     const r=await fetch("https://api.bigdatacloud.net/data/reverse-geocode-client?"+params,{signal:iptal.signal,referrerPolicy:"no-referrer"});
     if(!r.ok)throw Error();
     veri=await r.json();
+  }catch(err){
+    if(nesil!==konumNesli||!havaOturumuAcik())throw err;
+    const yedek=await osmYerAlanlari(lat,lon);
+    if(yedek)return osmBirlestir({},yedek);
+    throw err;
   }finally{clearTimeout(zaman);}
+  if(nesil!==konumNesli||!havaOturumuAcik())return {ad:""};
   if(veri.countryCode!=="TR")return {ad:"",yurtDisi:!!veri.countryCode};
   let alan=turkiyeYerAlanlari(veri);
-  if(OSM_YER_YEDEGI&&!alan.koy&&!alan.mahalle){
+  if(OSM_YER_YEDEGI&&(!alan.il||!alan.ilce||(!alan.koy&&!alan.mahalle))){
     const o=await osmYerAlanlari(lat,lon);
     if(o)alan=osmBirlestir(alan,o);
   }
@@ -2023,6 +2075,10 @@ async function gpsAdiniTamamla(yer,hedef=yer){
     havaOzetGoster(havaVeriSon);
     if(!$("#hava-tam-ekran").classList.contains("gizli"))havaTamEkranDoldur(havaVeriSon);
   }
+  if(!havaVeriSon){
+    $("#hava-konum").textContent=hedef.yer;
+    $("#hte-konum").textContent=hedef.yer;
+  }
   havaAdresYaz(hedef);
 }
 function idareSatiri(a){
@@ -2042,7 +2098,7 @@ function havaAdresYaz(yer){
 }
 function konumTahmininiTemizle(ileti){
   ++adresDeneme;++havaNesli;havaKes?.abort();havaKes=null;havaIstegi=null;
-  sorguKonumu=null;havaYer="";havaSonKontrol=0;havaAdresYaz(null);
+  sorguKonumu=null;havaYer="";havaSonKontrol=0;havaAdresYaz(null);$("#hava-yer-adi").textContent=ileti;
   havaKesildi(ileti);
 }
 function havaYerSeciminiKur(){
@@ -2059,7 +2115,7 @@ function havaYerSeciminiKur(){
   $("#hava-yer-kapat").onclick=()=>pencere.close();
   $("#hava-gps-kullan").onclick=()=>{
     secilenHavaYeri=null;sonKonum=null;konumTahmininiTemizle("GPS konumu bekleniyor");
-    konumIzlemeyiDurdur();konumReddedildi=false;konumIzlemeyiBaslat();pencere.close();
+    konumIzlemeyiDurdur();konumReddedildi=false;disBolge=null;konumIzlemeyiBaslat();
   };
   pencere.addEventListener("close",()=>{if(!pencere.open){aramayiIptalEt();pdDugumleriDegistir(liste);alan.value="";}});
   alan.addEventListener("input",()=>{aramayiIptalEt();pdDugumleriDegistir(liste);});
@@ -2086,11 +2142,12 @@ function havaYerSeciminiKur(){
         b.textContent=yerAdlariniBirlestir([x.admin1,x.admin2,x.admin3,x.name]);
         b.onclick=()=>{
           if(sira!==aramaNo||!pencere.open)return;
+          konumIzlemeyiDurdur();sonKonum=null;
           secilenHavaYeri={lat:x.latitude,lon:x.longitude,yer:b.textContent,elle:true};
           konumTahmininiTemizle("Seçilen yer güncelleniyor");
           sorguKonumu=secilenHavaYeri;havaYer=sorguKonumu.yer;
           havaAdresYaz(sorguKonumu);
-          pencere.close();havaYukle(true);
+          pencere.close();konumIzlemeyiBaslat();
         };
         liste.appendChild(b);
       }
@@ -2112,6 +2169,7 @@ function havaAlaniDegisti(a,b){
 }
 
 function konumIzlemeyiDurdur(){
+  sonOsmYeri=null;
   ++konumNesli;
   if(konumIzleyici!==null)navigator.geolocation.clearWatch(konumIzleyici);
   konumIzleyici=null;
@@ -2119,21 +2177,36 @@ function konumIzlemeyiDurdur(){
   konumSaniyesi=0;konumBekliyor=false;
 }
 
+function havaOturumuAcik(){
+  return !!kullanici&&!document.hidden&&!$("#ekran-uygulama").classList.contains("gizli")&&!$("#pin-ekran").classList.contains("acik");
+}
 function konumIzlemeyiBaslat(){
-  if(document.hidden||konumSaniyesi)return;
+  if(!havaOturumuAcik()||konumSaniyesi)return;
   const nesil=++konumNesli;
   konumBaslangici=Date.now();
   const gps=navigator.geolocation;
+  let sonDeneme=0, hataKodu=0, sonOlcumZamani=0;
+  const politika=document.permissionsPolicy||document.featurePolicy;
+  const engel=!window.isSecureContext?"Konum için HTTPS üzerinden aç":
+    politika?.allowsFeature && !politika.allowsFeature("geolocation")?"Bu sayfada konum erişimi engellenmiş":
+    !gps?"Bu tarayıcı konum sunmuyor":"";
   const ayarlar={enableHighAccuracy:true,maximumAge:1000,timeout:8000};
   function konumGeldi(p){
     if(nesil!==konumNesli)return;
     konumBekliyor=false;
+    if(p.timestamp && p.timestamp<sonOlcumZamani)return;
+    sonOlcumZamani=p.timestamp||Date.now();hataKodu=0;
     const {latitude:lat,longitude:lon,accuracy:dogruluk}=p.coords;
-    if(Number.isFinite(lat)&&Number.isFinite(lon))sonKonum={lat,lon,dogruluk,yer:"Mevcut konum",varsayilan:false};
+    if(Number.isFinite(lat)&&Number.isFinite(lon)&&Math.abs(lat)<=90&&Math.abs(lon)<=180){
+      const ilk=!sonKonum;
+      sonKonum={lat,lon,dogruluk,yer:"Mevcut konum",varsayilan:false};
+      if(ilk)queueMicrotask(()=>{if(nesil===konumNesli&&havaOturumuAcik())kontrol();});
+    }
   }
   function konumHatasi(e){
     if(nesil!==konumNesli)return;
     konumBekliyor=false;
+    hataKodu=e?.code||2;
     if(e?.code===1){
       konumReddedildi=true;
       if(konumIzleyici!==null)gps.clearWatch(konumIzleyici);
@@ -2144,25 +2217,30 @@ function konumIzlemeyiBaslat(){
       if(!secilenHavaYeri)konumTahmininiTemizle("Konum izni kapalı · Türkiye’den yer seç");
     }
   }
-  if(gps?.watchPosition&&!konumReddedildi){
+  if(!engel&&!secilenHavaYeri&&gps?.watchPosition&&!konumReddedildi){
     try{konumIzleyici=gps.watchPosition(konumGeldi,konumHatasi,ayarlar);}
     catch{konumHatasi();}
   }
   function kontrol(){
     if(document.hidden)return;
-    if(gps&&konumIzleyici===null&&!konumReddedildi&&!konumBekliyor){
+    if(!engel&&!secilenHavaYeri&&gps&&(!sonKonum||konumIzleyici===null)&&!konumReddedildi&&!konumBekliyor&&Date.now()-sonDeneme>=12000){
       konumBekliyor=true;
-      try{gps.getCurrentPosition(konumGeldi,konumHatasi,ayarlar);}catch{konumHatasi();}
+      const kesin=!sonDeneme;sonDeneme=Date.now();
+      try{gps.getCurrentPosition(konumGeldi,konumHatasi,{...ayarlar,enableHighAccuracy:kesin});}catch{konumHatasi();}
     }
     saatlikYagisiUygula();
     const etkin=etkinHavaYeri();
     if(!etkin){
-      const mesaj=sonKonum?"GPS Türkiye dışında · Türkiye’den yer seç":konumReddedildi?"Konum izni kapalı · Türkiye’den yer seç":
-        !gps||Date.now()-konumBaslangici>8000?"Konum alınamadı · Türkiye’den yer seç":"GPS konumu bekleniyor";
+      const mesaj=engel?engel:sonKonum?"GPS Türkiye dışında · Türkiye’den yer seç":konumReddedildi?"Konum izni kapalı · Türkiye’den yer seç":
+        hataKodu===3?"GPS yanıtı gecikti · Yeniden deneniyor":hataKodu===2?"Cihaz konum bulamadı · Yeniden deneniyor":Date.now()-konumBaslangici>8000?"GPS sinyali bekleniyor":"GPS konumu bekleniyor";
       if(sorguKonumu||$("#hava-anlik").textContent!==mesaj)konumTahmininiTemizle(mesaj);
       return;
     }
-    if(!navigator.onLine)return;
+    if(!navigator.onLine){
+      havaAdresYaz(sorguKonumu&&!havaAlaniDegisti(sorguKonumu,etkin)?sorguKonumu:etkin);
+      if(havaSonOlcum && Date.now()-havaSonOlcum>havaAzamiYas)havaKesildi("Çevrimdışı");
+      return;
+    }
     if(havaSonOlcum && Date.now()-havaSonOlcum>havaAzamiYas)havaKesildi("Güncel veri bekleniyor");
     if(havaAlaniDegisti(sorguKonumu,etkin)){
       ++havaNesli;havaKes?.abort();havaKes=null;havaIstegi=null;
@@ -2187,7 +2265,7 @@ function havaTahmininiBosalt(ileti){
 }
 function havaYukle(zorla=false){
   if(havaIstegi)return havaIstegi;
-  if(document.hidden||!sorguKonumu)return Promise.resolve();
+  if(!havaOturumuAcik()||!sorguKonumu)return Promise.resolve();
   if(!navigator.onLine){havaKesildi("Çevrimdışı");return Promise.resolve();}
   if(!zorla && Date.now()-havaSonKontrol<havaAraligi && havaVeriSon)return Promise.resolve();
   const yer=sorguKonumu, nesil=++havaNesli;
@@ -2221,7 +2299,11 @@ function havaYukle(zorla=false){
 function havaBaslat(){
   if(new URLSearchParams(location.search).has("mutabakat")||new URLSearchParams(location.search).has("yoklama"))return;
   havaGogu=havaGoguKur();yagmurKatmani=yagmurKur();havaYerSeciminiKur();
-  const gorunumGozle=new MutationObserver(saatlikYagisiUygula);
+  const gorunumGozle=new MutationObserver(()=>{
+    if(havaOturumuAcik())yenidenBaslat();
+    else if(konumSaniyesi)durdur();
+    saatlikYagisiUygula();
+  });
   for(const id of ["#ekran-uygulama","#goruntu-ana","#goruntu-puantaj","#pin-ekran"])gorunumGozle.observe($(id),{attributes:true,attributeFilter:["class"]});
   saatlikYagisiUygula();
   window.addEventListener("offline",()=>{
@@ -2229,16 +2311,24 @@ function havaBaslat(){
     havaKesildi("Çevrimdışı");
   });
   window.addEventListener("online",()=>{havaSonKontrol=0;if(!document.hidden&&sorguKonumu)havaYukle(true);});
-  const yenidenBaslat=()=>{
-    if(document.hidden||konumSaniyesi)return;
+  function durdur(){
+    konumIzlemeyiDurdur();sonKonum=null;adresNoktasi=null;disBolge=null;
+    if($("#hava-yer-dialog").open)$("#hava-yer-dialog").close();
+    konumTahmininiTemizle("Konum bekleniyor");
+    $("#hte-konum").textContent="Hava durumu";
+    $("#puantaj-hava-konumu").textContent="";
+  }
+  function yenidenBaslat(){
+    if(!havaOturumuAcik()||konumSaniyesi)return;
     konumReddedildi=false;sonKonum=null;
     if(!secilenHavaYeri)konumTahmininiTemizle("GPS konumu bekleniyor");
     konumIzlemeyiBaslat();
-  };
-  document.addEventListener("visibilitychange",()=>{if(document.hidden)konumIzlemeyiDurdur();else yenidenBaslat();});
-  window.addEventListener("pagehide",konumIzlemeyiDurdur);
+  }
+  document.addEventListener("visibilitychange",()=>{if(document.hidden)durdur();else yenidenBaslat();});
+  document.addEventListener("oturum-temizle",()=>{secilenHavaYeri=null;durdur();});
+  window.addEventListener("pagehide",durdur);
   window.addEventListener("pageshow",yenidenBaslat);
-  konumIzlemeyiBaslat();
+  yenidenBaslat();
   if(!navigator.onLine)havaKesildi("Çevrimdışı");
 }
 function havaOzetGoster(d){
@@ -2291,22 +2381,25 @@ function camYagmurProgrami(canvas){
       cell.y+=t*.75+noise(floor(uv.x*12.)+21.).x;
       vec2 id=floor(cell*vec2(12.,2.));
       // Keep whole droplets and their trails together, with the original flow speed.
-      if(noise(id.x*23.47+id.y*109.31+17.).y > 1.25*1.76*1.18*(.12+.10*intensity)) return vec2(0.);
+      if(noise(id.x*23.47+id.y*109.31+17.).y > 1.60*1.76*1.18*(.12+.10*intensity)) return vec2(0.);
       vec3 n=noise(id.x*35.2+id.y*2376.1);
       vec2 local=fract(cell*vec2(12.,2.))-vec2(.5,0.);
       float x=(n.x-.5)*.74+sin(uv.y*20.+sin(uv.y*19.))*(.5-abs(n.x-.5))*(n.z-.5)*.5;
       float y=.05+.9*pulse(.85,fract(t+n.z));
       float dx=abs(local.x-x),dy=local.y-y;
-      float body=down(.02,.40,length(vec2(dx,dy*6.)));
+      float phase=fract(t+n.z);
+      float slide=smoothstep(.76,.91,phase)*down(.91,1.,phase);
+      float neck=1.+smoothstep(-.012,.065,dy)*(.42+slide*.7);
+      float body=down(.02,.40,length(vec2(dx*neck,dy*6./(1.+slide*.22))));
       float tail=down(.008,.095,dx)*smoothstep(0.,.045,dy)*down(.04,.16,dy);
       float beads=down(.01,.17,length(vec2(dx,fract(dy*16.)-.5)))*tail;
-      return vec2(body+beads*.68,0.);
+      return vec2(body+beads*.68,tail*(.32+.48*slide));
     }
     vec2 field(vec2 uv){
       vec2 q=uv*36.;vec2 id=floor(q);
       vec3 n=noise(id.x*107.45+id.y*3543.654);
       float fine=down(.01,.24,length(fract(q)-.5-(n.xy-.5)*.7))*pulse(.09,fract(time*.09+n.z));
-      fine *= step(noise(id.x*39.2+id.y*83.17+3.).y,.143);
+      fine *= step(noise(id.x*39.2+id.y*83.17+3.).y,.183);
       vec2 a=flow(uv*1.15,time*.28),b=flow(uv*1.85+vec2(3.1,1.7),time*.22);
       return vec2(smoothstep(.15,.95,fine*.85+a.x+b.x*.85),max(a.y,b.y));
     }
@@ -2321,7 +2414,7 @@ function camYagmurProgrami(canvas){
       vec3 col=mix(vec3(.66,.84,.95),vec3(.10,.23,.32),shade);
       col=mix(col,vec3(.96,.99,1.),min(1.,shine*2.+rim*.32));
       float alpha=(f.x*.085+f.y*.10+rim*.42+shine*.65*f.x)*(.72+.28*intensity);
-      gl_FragColor=vec4(col,clamp(alpha*.88,0.,.62));
+      gl_FragColor=vec4(col,clamp((alpha-.009)*.88,0.,.62));
     }`;
   for(const [kind,source] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]){
     const shader=gl.createShader(kind);
@@ -2361,6 +2454,12 @@ function karResmi(cesit){
     }
     c.lineWidth=3.6;c.strokeStyle="#59748099";c.stroke();
     c.lineWidth=1.8;c.strokeStyle="#f0faff";c.stroke();
+    c.beginPath();
+    for(let i=0;i<6;i++){
+      const a=i*Math.PI/3, r=3.6+cesit*.28;
+      if(i===0)c.moveTo(r*Math.cos(a),r*Math.sin(a));else c.lineTo(r*Math.cos(a),r*Math.sin(a));
+    }
+    c.closePath();c.fillStyle="#c8e4f1";c.fill();
   }
   return el;
 }
@@ -2376,26 +2475,26 @@ function yagmurKur(){
   const guclu=!kisitli;
   let tur="",seviye=0,raf=0,olcuTimer=0,once=0,zaman=10,w=0,h=0,oran=0,kare=16.7;
   let temizSure=0,gecikme=0,kademe=Math.max(altSinir,mobil&&!guclu?1:0),etkilesim=0,degisti=true,kayip=false,sayfaAcik=true;
-  let glCiz,c,karResimleri,damla,parcalar=[],glMod=null;
+  let glCiz,c,karResimleri,damla,akanDamla,parcalar=[],glMod=null,yagisBekleme=0;
   const hafif=()=>mobil||kisitli||hareketTercihi.matches||document.documentElement.dataset.hafif==="1"||kademe>0;
-  function parcacik(i){
+  function parcacik(){
     const z=Math.random();
     return {x:Math.random()*w,y:Math.random()*h,z,faz:Math.random()*6.28,
       r:tur==="kar"?(9+z*14):2.15+z*z*7.4,
-      hareket:z>.47,aci:Math.random()*6.28,adet:0};
+      hareket:z>.47,aci:Math.random()*6.28};
   }
   function olcu(){
     const en=Math.max(1,innerWidth),boy=Math.max(1,innerHeight);
     const butce=kademe>=2?95000:hafif()?(kademe===0?180000:140000):580000;
     const r=Math.min(devicePixelRatio||1,hafif()?.8:1.35,Math.sqrt(butce/(en*boy)));
     if(w!==en||h!==boy||Math.abs(oran-r)>.001){
-      for(const p of parcalar){p.x*=en/(w||en);p.y*=boy/(h||boy);p.adet=0;}
+      for(const p of parcalar){p.x*=en/(w||en);p.y*=boy/(h||boy);}
       w=en;h=boy;oran=r;
     }
     degisti=false;
   }
-  function ikiBoyut(dt,mesgul){
-    if(!c)c=el.getContext("2d");if(!c)return;
+  function ikiBoyut(dt){
+    if(!c)c=el.getContext("2d");if(!c){dur();tur="";el.hidden=true;return;}
     const en=Math.max(1,Math.round(w*oran)),boy=Math.max(1,Math.round(h*oran));
     if(el.width!==en||el.height!==boy){el.width=en;el.height=boy;c.setTransform(en/w,0,0,boy/h,0,0);}
     c.clearRect(0,0,w,h);
@@ -2403,42 +2502,76 @@ function yagmurKur(){
     const hafifYogunluk=hareketTercihi.matches||document.documentElement.dataset.hafif==="1";
     const kapasite=Math.max(15,Math.min(hafifYogunluk?43:105,w*h/4600));
     const oncekiSayi=Math.round(1.18*kapasite*(.55+.45*seviye)*(tur==="kar"?1:.32));
-    const n=Math.round(oncekiSayi*1.76*(tur==="yagmur"?1.25:1)*(kademe>=2?.78:kademe===1?.92:1));
+    const n=Math.round(oncekiSayi*1.76*(tur==="yagmur"?1.60:1)*(kademe>=2?.78:kademe===1?.92:1));
     if(tur==="kar"&&!karResimleri)karResimleri=[0,1,2,3,4].map(karResmi);
-    else if(!damla){damla=document.createElement("canvas");damla.width=damla.height=40;
-      camDamlaCiz(damla.getContext("2d"),20,20,16,1);}
+    else if(tur==="yagmur"&&!damla){damla=document.createElement("canvas");damla.width=damla.height=40;
+      camDamlaCiz(damla.getContext("2d"),20,20,16,1);
+      // Kuyruk ve ardıl damlacıklar bir kez çizilir.
+      akanDamla=document.createElement("canvas");akanDamla.width=40;akanDamla.height=80;
+      const iz=akanDamla.getContext("2d");
+      const parlak=iz.createLinearGradient(0,4,0,56);
+      parlak.addColorStop(0,"rgba(194,224,249,0)");parlak.addColorStop(1,"rgba(194,224,249,.32)");
+      iz.fillStyle=parlak;iz.beginPath();iz.moveTo(18,8);
+      iz.bezierCurveTo(17,28,24,38,27,55);
+      iz.quadraticCurveTo(20,65,15,55);iz.bezierCurveTo(19,40,20,28,18,8);iz.fill();
+      camDamlaCiz(iz,18,10,2.3,.65);camDamlaCiz(iz,19.5,22,1.6,.48);
+      iz.drawImage(damla,0,40);
+    }
+    const ortakEsinti=tur==="kar"?Math.sin(zaman*.43)*11:0;
     for(let i=0;i<n;i++){
-      const p=parcalar[i]??(parcalar[i]=parcacik(i));
+      const p=parcalar[i]??(parcalar[i]=parcacik());
       if(tur==="kar"){
-        p.x+=(7+12*Math.sin(zaman*.55+p.faz))*dt;
+        p.x+=(7+ortakEsinti*(.4+p.z)+12*Math.sin(zaman*.55+p.faz))*dt;
         p.y+=(14+p.z*p.z*48)*dt;p.aci+=(p.z-.4)*dt;
         c.globalAlpha=p.z<.55?.34:.68;
         if(p.z<.55){c.drawImage(karResimleri[i%5],p.x-p.r/2,p.y-p.r/2,p.r,p.r);}
-        else{c.save();c.translate(p.x,p.y);c.rotate(p.aci);c.drawImage(karResimleri[i%5],-p.r/2,-p.r/2,p.r,p.r);c.restore();}
+        else{
+          const genislik=p.r*(.66+.34*Math.cos(p.aci+p.faz)**2);
+          c.save();c.translate(p.x,p.y);c.rotate(p.aci);
+          c.drawImage(karResimleri[i%5],-genislik/2,-p.r/2,genislik,p.r);c.restore();
+        }
       }else{
+        let akis=0;
         if(p.hareket){
-          const hiz=3+Math.pow(.5+.5*Math.sin(zaman*1.6+p.faz),4)*76;
+          akis=Math.pow(.5+.5*Math.sin(zaman*1.6+p.faz),4);
+          const hiz=3+akis*76;
           p.y+=hiz*dt;p.x+=Math.sin(p.y*.038+p.faz)*hiz*dt*.12;
         }
         c.globalAlpha=p.hareket?.71:.48+.15*Math.sin(zaman*.6+p.faz);
-        c.drawImage(damla,p.x-p.r*1.25,p.y-p.r*1.25,p.r*2.5,p.r*2.5);
+        const cap=p.r*2.5;
+        if(p.hareket){
+          const boy=cap*(2+.43*akis);
+          c.drawImage(akanDamla,p.x-cap/2,p.y-boy*.75,cap,boy);
+        }else c.drawImage(damla,p.x-cap/2,p.y-cap/2,cap,cap);
       }
-      if(p.y>h+p.r){p.y=-p.r;p.x=Math.random()*w;p.adet=0;}
+      if(p.y>h+p.r){p.y=-p.r;p.x=Math.random()*w;}
       if(p.x>w+p.r)p.x=-p.r;if(p.x< -p.r)p.x=w+p.r;
     }
     c.globalAlpha=1;
   }
-  function dur(){clearTimeout(olcuTimer);cancelAnimationFrame(raf);raf=olcuTimer=0;once=0;temizSure=0;gecikme=0;kare=16.7;}
+  function dur(){clearTimeout(yagisBekleme);yagisBekleme=0;clearTimeout(olcuTimer);cancelAnimationFrame(raf);raf=olcuTimer=0;once=0;temizSure=0;gecikme=0;kare=16.7;}
   function uygun(){return !!tur&&sayfaAcik&&!document.hidden;}
-  function uyandir(){if(uygun()&&!raf)raf=requestAnimationFrame(ciz);}
+  function hedefAralik(){
+    if(hareketTercihi.matches)return 0;
+    if(kademe>=2)return 1000/24;
+    if(kademe===1 || document.documentElement.dataset.hafif==="1")return 1000/30;
+    return 0;
+  }
+  function uyandir(){
+    if(!uygun() || raf || yagisBekleme)return;
+    const bekle=once?hedefAralik()-(performance.now()-once)-8:0;
+    if(bekle>0){
+      yagisBekleme=setTimeout(()=>{yagisBekleme=0;if(uygun()&&!raf)raf=requestAnimationFrame(ciz);},bekle);
+    }else raf=requestAnimationFrame(ciz);
+  }
   function ciz(t){
     raf=0;if(!uygun())return;
     const bas=performance.now(),mesgul=bas<etkilesim;
-    const sakin=hareketTercihi.matches;
+    const sakin=hareketTercihi.matches,aralik=hedefAralik();
     const fark=once?Math.max(0,t-once):0;
-    if(sakin&&once&&fark<120){uyandir();return;}
-    if(fark>=4&&fark<=25)kare=fark<kare?fark:kare+(fark-kare)*.03;
-    const yavas=fark>Math.max(25,kare*1.7);
+    if(once&&aralik&&fark<aralik-2){uyandir();return;}
+    if(!aralik&&fark>=4&&fark<=25)kare=fark<kare?fark:kare+(fark-kare)*.03;
+    const yavas=fark>Math.max(25,(aralik||kare)*1.7);
     if(!sakin&&yavas)gecikme+=2;else gecikme=Math.max(0,gecikme-.6);
     const yaziyor=mesgul||/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)||document.activeElement?.isContentEditable;
     if(fark&&!yaziyor&&!sakin&&gecikme===0)temizSure+=Math.min(fark,25);
@@ -2446,20 +2579,31 @@ function yagmurKur(){
     if(gecikme>=8&&kademe<2){kademe++;gecikme=0;temizSure=0;degisti=true;}
     if(temizSure>=12000&&kademe>altSinir){kademe--;temizSure=0;degisti=true;}
     if(degisti)olcu();
-    const dt=Math.min(.05,fark/1000||1/60)*2.2;once=t;zaman+=dt;
+    const dt=Math.min(Math.max(50,aralik+17),fark||16.67)/1000*2.2;once=t;zaman+=dt;
     const camUygun=!kisitli&&kademe===0&&!sakin&&document.documentElement.dataset.hafif!=="1";
     if(tur==="yagmur"&&camUygun&&!kayip&&glCiz===undefined){
       try{glCiz=camYagmurProgrami(cam);}catch{glCiz=null;}
     }
     const gl=tur==="yagmur"&&camUygun&&!kayip&&!!glCiz;
     if(glMod!==gl){cam.hidden=!gl;el.hidden=gl;if(!gl&&cam.width>1){cam.width=cam.height=1;}glMod=gl;}
-    if(gl)glCiz(w,h,zaman,seviye,mobil?440:660);else ikiBoyut(dt,mesgul);
+    if(gl){
+      try{glCiz(w,h,zaman,seviye,mobil?440:660);}
+      catch{
+        glCiz=null;cam.hidden=true;el.hidden=false;glMod=false;
+        ikiBoyut(dt);
+      }
+    }else ikiBoyut(sakin?0:dt);
+    // Hareket azaltılmışsa aynı görüntüyü sürekli yeniden üretme.
+    if(sakin)return;
     if(!sakin&&performance.now()-bas>Math.max(kare*.64,5)){gecikme+=2;temizSure=0;}
     uyandir();
   }
   function ayarla(yeni,s){
-    seviye=s;
-    if(yeni===tur){uyandir();return;}
+    const farkli=seviye!==s;seviye=s;
+    if(yeni===tur){
+      if(!hareketTercihi.matches||degisti||farkli||!once)uyandir();
+      return;
+    }
     dur();tur=yeni;parcalar=[];glMod=null;degisti=true;
     el.hidden=cam.hidden=true;
     document.body.classList.toggle("is-raining",tur==="yagmur");
@@ -2469,11 +2613,22 @@ function yagmurKur(){
   }
   function kullaniliyor(){if(tur)etkilesim=performance.now()+480;}
   for(const e of ["input","focusin","scroll","touchstart"])document.addEventListener(e,kullaniliyor,{capture:true,passive:true});
-  function olcuGecikmeli(){if(!tur)return;clearTimeout(olcuTimer);olcuTimer=setTimeout(()=>{degisti=true;olcuTimer=0;},140);}
+  function tercihYenilendi(){dur();degisti=true;uyandir();}
+  if(hareketTercihi.addEventListener)hareketTercihi.addEventListener("change",tercihYenilendi);
+  else hareketTercihi.addListener?.(tercihYenilendi);
+  new MutationObserver(tercihYenilendi).observe(document.documentElement,{attributes:true,attributeFilter:["data-hafif"]});
+  function olcuGecikmeli(){
+    if(!tur)return;
+    clearTimeout(olcuTimer);
+    olcuTimer=setTimeout(()=>{degisti=true;olcuTimer=0;uyandir();},140);
+  }
   window.addEventListener("resize",olcuGecikmeli);
   cam.addEventListener("webglcontextlost",e=>{e.preventDefault();kayip=true;glCiz=null;});
   cam.addEventListener("webglcontextrestored",()=>{kayip=false;glCiz=undefined;});
-  document.addEventListener("visibilitychange",()=>{if(document.hidden)dur();else degisti=true;saatlikYagisiUygula();});
+  document.addEventListener("visibilitychange",()=>{
+    if(document.hidden)dur();else degisti=true;
+    saatlikYagisiUygula();
+  });
   window.addEventListener("pagehide",()=>{sayfaAcik=false;dur();});
   window.addEventListener("pageshow",()=>{sayfaAcik=true;degisti=true;saatlikYagisiUygula();});
   return {ayarla};
@@ -2488,7 +2643,7 @@ function camDamlaCiz(c,x,y,r,alfa){
   c.fillStyle="#edfaff";c.beginPath();c.ellipse(-r*.3,-r*.34,r*.25,r*.13,-.52,0,Math.PI*2);c.fill();c.restore();
 }
 
-/* Kova girişinin su izi, canlı yağmurdan bağımsız ve sonlu bir animasyondur. */
+/* Kasa tuşlarının kısa sesleri. */
 let sahaSesBaglami;
 function sahaSesi(tur){
   if(!navigator.userActivation?.hasBeenActive)return;
@@ -2498,18 +2653,11 @@ function sahaSesi(tur){
     if(!sahaSesBaglami)sahaSesBaglami=new Audio();
     const a=sahaSesBaglami;if(a.state==="suspended")a.resume().catch(()=>{});
     const g=a.createGain(),t=a.currentTime;g.connect(a.destination);
-    let kaynak;
-    if(tur==="su"){
-      const n=a.createBuffer(1,Math.floor(a.sampleRate*.32),a.sampleRate);
-      const dalga=n.getChannelData(0);for(let i=0;i<dalga.length;i++)dalga[i]=Math.random()*2-1;
-      kaynak=a.createBufferSource();kaynak.buffer=n;
-      const f=a.createBiquadFilter();f.type="bandpass";f.frequency.setValueAtTime(750,t);f.frequency.exponentialRampToValueAtTime(1700,t+.18);kaynak.connect(f);f.connect(g);
-      g.gain.setValueAtTime(.13,t);g.gain.exponentialRampToValueAtTime(.001,t+.31);
-    }else{
-      kaynak=a.createOscillator();kaynak.type="triangle";kaynak.frequency.value=440+75*tur;
-      kaynak.connect(g);g.gain.setValueAtTime(.035,t);g.gain.exponentialRampToValueAtTime(.001,t+.045);
-    }
-    kaynak.start();kaynak.stop(t+(tur==="su"?.33:.05));
+    const kaynak=a.createOscillator();
+    kaynak.type="triangle";kaynak.frequency.value=440+75*tur;
+    kaynak.connect(g);g.gain.setValueAtTime(.035,t);g.gain.exponentialRampToValueAtTime(.001,t+.045);
+    kaynak.onended=()=>{kaynak.disconnect();g.disconnect();};
+    kaynak.start(t);kaynak.stop(t+.05);
   }catch(_){}
 }
 function sahaCubugunuKur(){
@@ -2533,13 +2681,13 @@ function sahaCubugunuKur(){
 function kasaKadraniKur(){
   const kasa=$(".vip-kasa"), kap=$("#kasa-halkalar"), noktalar=$("#pin-noktalar"), ekran=$("#pin-ekran");
   const hizlar=[27,-36,45,-55.2,62,-69], baslangic=[0,45,-60,120,-90,150];
-  let halkalar=[], oncekiKod="", gorunur=false;
+  let halkalar=[], gorunur=false, sayfaAcik=true;
   function aciyiOku(h){
     if(!h.hareket)return h.aci;
     const matris=getComputedStyle(h.el).transform;
-    if(matris!=="none"){
-      const m=new DOMMatrixReadOnly(matris);
-      h.aci=Math.atan2(m.b,m.a)*180/Math.PI;
+    if(matris && matris!=="none"){
+      const [a,b]=matris.slice(matris.indexOf("(")+1,-1).split(",").map(Number);
+      if(Number.isFinite(a)&&Number.isFinite(b))h.aci=Math.atan2(b,a)*180/Math.PI;
     }
     h.el.style.transform="rotate("+h.aci+"deg)";
     h.hareket.cancel();h.hareket=null;
@@ -2548,17 +2696,26 @@ function kasaKadraniKur(){
   function dondur(h, kilitle){
     const aci=aciyiOku(h);
     if(!gorunur)return;
-    const hiz=h.hiz*(hareketTercihi.matches?.65:1);
-    const hedef=h.rakam===null?aci+Math.sign(hiz)*360:-36*h.rakam;
-    if(h.rakam!==null&&!kilitle){
-      h.aci=hedef;h.el.style.transform="rotate("+hedef+"deg)";return;
+    const hiz=h.hiz;
+    const hedef=h.isaret===null?aci+Math.sign(hiz)*360:-36*h.isaret;
+    if(hareketTercihi.matches || (h.isaret!==null&&!kilitle)){
+      h.aci=h.isaret===null?aci:hedef;h.el.style.transform="rotate("+h.aci+"deg)";return;
     }
-    const fark=((hedef-aci+540)%360)-180;
-    const son=h.rakam===null?hedef:aci+fark;
-    const anim=h.el.animate([{transform:"rotate("+aci+"deg)"},{transform:"rotate("+son+"deg)"}],
-      h.rakam===null?{duration:360000/Math.abs(hiz),iterations:Infinity,easing:"linear"}:{duration:340,easing:"cubic-bezier(.2,.75,.25,1)",fill:"forwards"});
+    const fark=((hedef-aci)%360+540)%360-180;
+    const son=h.isaret===null?hedef:aci+fark;
+    let anim;
+    try{
+      anim=h.el.animate([{transform:"rotate("+aci+"deg)"},{transform:"rotate("+son+"deg)"}],
+        h.isaret===null?{duration:360000/Math.abs(hiz),iterations:Infinity,easing:"linear"}:{duration:340,easing:"cubic-bezier(.2,.75,.25,1)",fill:"forwards"});
+    }catch{
+      const stil=h.el.style;
+      if(h.isaret!==null){h.aci=hedef;stil.transform="rotate("+hedef+"deg)";return;}
+      stil.setProperty("--bas-aci",aci+"deg");stil.setProperty("--son-aci",son+"deg");
+      stil.animation="kasaDonus "+360/Math.abs(hiz)+"s linear infinite";
+      h.hareket={cancel:()=>{stil.animation="";}};return;
+    }
     h.hareket=anim;
-    if(h.rakam!==null)anim.onfinish=()=>{
+    if(h.isaret!==null)anim.onfinish=()=>{
       if(h.hareket!==anim)return;
       h.el.style.transform="rotate("+hedef+"deg)";h.aci=hedef;anim.cancel();h.hareket=null;
     };
@@ -2570,7 +2727,7 @@ function kasaKadraniKur(){
     halkalar.forEach(h=>h.el.style.setProperty("--kasa-yaricap",(h.el.clientWidth-bant)/2+"px"));
   }
   function kur(adet){
-    halkalar.forEach(h=>h.hareket?.cancel());pdDugumleriDegistir(kap);pdDugumleriDegistir(noktalar);oncekiKod="";
+    halkalar.forEach(h=>h.hareket?.cancel());pdDugumleriDegistir(kap);pdDugumleriDegistir(noktalar);
     kasa.dataset.adet=String(adet);halkalar=[];
     for(let i=0;i<adet;i++){
       const el=document.createElement("div");el.className="kasa-halka";el.style.inset=(4+34*i/adet)+"%";
@@ -2580,12 +2737,12 @@ function kasaKadraniKur(){
       });
       el.append(...rakamlar);kap.append(el);
       const nokta=document.createElement("span");noktalar.append(nokta);
-      halkalar.push({el,rakamlar,nokta,rakam:null,aci:baslangic[i],hiz:hizlar[i],hareket:null});
+      halkalar.push({el,rakamlar,nokta,isaret:null,aci:baslangic[i],hiz:hizlar[i],hareket:null});
     }
     boyut();halkalar.forEach(h=>dondur(h,false));
   }
   function etkinligiAyarla(){
-    const acik=!document.hidden&&ekran.classList.contains("acik");
+    const acik=sayfaAcik&&!document.hidden&&ekran.classList.contains("acik")&&$("#pin-kurtarma").classList.contains("gizli");
     if(acik===gorunur)return;
     gorunur=acik;if(acik)boyut();
     halkalar.forEach(h=>dondur(h,false));
@@ -2596,22 +2753,31 @@ function kasaKadraniKur(){
   if(window.ResizeObserver)new ResizeObserver(boyut).observe(kasa);
   window.addEventListener("resize",boyut);
   new MutationObserver(etkinligiAyarla).observe(ekran,{attributes:true,attributeFilter:["class"]});
+  new MutationObserver(etkinligiAyarla).observe($("#pin-kurtarma"),{attributes:true,attributeFilter:["class"]});
   document.addEventListener("visibilitychange",etkinligiAyarla);
-  return function guncelle(kod,adet){
+  window.addEventListener("pagehide",()=>{sayfaAcik=false;etkinligiAyarla();});
+  window.addEventListener("pageshow",()=>{sayfaAcik=true;etkinligiAyarla();});
+  const hareketUyarla=()=>{if(gorunur)halkalar.forEach(h=>dondur(h,false));};
+  if(hareketTercihi.addEventListener)hareketTercihi.addEventListener("change",hareketUyarla);
+  else hareketTercihi.addListener?.(hareketUyarla);
+  // Yalnızca hane sayısı alınır. Kilitlenen konum PIN değerinden bağımsızdır.
+  return function guncelle(uzunluk,adet){
     etkinligiAyarla();
     if(halkalar.length!==adet)kur(adet);
     halkalar.forEach((h,i)=>{
-      const r=kod[i];
-      if(oncekiKod[i]!==r){
-        if(h.rakam!==null)h.rakamlar[h.rakam].classList.remove("secili");
-        h.rakam=r===undefined?null:Number(r);
-        if(h.rakam!==null)h.rakamlar[h.rakam].classList.add("secili");
-        h.nokta.classList.toggle("dolu",h.rakam!==null);
+      const dolu=i<uzunluk;
+      if((h.isaret!==null)!==dolu){
+        const aci=aciyiOku(h);
+        if(h.isaret!==null)h.rakamlar[h.isaret].classList.remove("secili");
+        h.isaret=dolu?((Math.round(-aci/36)-Math.sign(h.hiz)*2)%10+10)%10:null;
+        h.el.classList.toggle("kilitli",dolu);
+        h.rakamlar.forEach((el,n)=>{el.textContent=dolu?"":String(n);});
+        if(dolu)h.rakamlar[h.isaret].classList.add("secili");
+        h.nokta.classList.toggle("dolu",dolu);
         dondur(h,true);
       }
-      h.el.classList.toggle("sirada",i===kod.length);
+      h.el.classList.toggle("sirada",i===uzunluk);
     });
-    oncekiKod=kod;
   };
 }
 
@@ -3937,6 +4103,8 @@ async function yoklamaDurumYukle(tarih, korunacakKart){
 }
 /* PDF/rapor öncesi: o ayın patron cevaplarını topla. Okunamazsa PDF yine üretilir (sütun boş kalır). */
 async function yoklamaCevaplariniYukle(yil, ay0){
+  const uid=kullanici?.uid;
+  if(!uid)return;
   try{
     const bas = yil + "-" + pad(ay0+1) + "-01", son = yil + "-" + pad(ay0+1) + "-31";
     const qs = await kokRef().collection("yoklamalar")
@@ -3947,7 +4115,7 @@ async function yoklamaCevaplariniYukle(yil, ay0){
     await Promise.all(isler.map(async ([tarih, a])=>{
       try{
         const yd = await db.collection("yoklama").doc(a).get();
-        if(yd.exists && yd.data().patronCevap === true){
+        if(kullanici?.uid===uid && yd.exists && yd.data().patronCevap === true){
           const y = yd.data();
           yoklamaOnbellek[yoklamaOnbellekAnahtar(tarih)] = {durum: y.patronDurum, ad: y.patronAd||"", not: y.patronNot||"", ts: y.patronTarih||null};
         }
@@ -4053,9 +4221,11 @@ async function hesapYukle(zorla){
   if(!kullanici || !kullanici.uid) return null;
   /* Başarılıysa 15 sn, kural eksikse (permission-denied) 5 dk boyunca ağa tekrar sorulmaz */
   if(!zorla && hesapDurum && Date.now() - hesapSonYukleme < (hesapDurum.hata === "permission-denied" ? 300000 : (hesapDurum.hata ? 0 : 15000))) return hesapDurum;
-  const uid = kullanici.uid;
+  const uid=kullanici.uid,sira=++hesapSirasi;
+  const gecerli=()=>sira===hesapSirasi && kullanici?.uid===uid;
   try{
-    const p = await db.collection("cuzdan").doc(uid).get();
+    const p=await db.collection("cuzdan").doc(uid).get();
+    if(!gecerli())return null;
     if(!p.exists){ hesapDurum = {acik:false}; hesapSonYukleme = Date.now(); return hesapDurum; }
     const liste = (qs)=>{ const r = []; qs.forEach(d=> r.push({id:d.id, ...d.data()})); return r; };
     const [h, g, a] = await Promise.all([
@@ -4063,15 +4233,17 @@ async function hesapYukle(zorla){
       db.collection("transferler").where("gonderenUid", "==", uid).get(),
       db.collection("transferler").where("aliciUid", "==", uid).get()
     ]);
+    if(!gecerli())return null;
     const onceki = hesapDurum && hesapDurum.acik ? new Set(hesapDurum.gelen.map(x=> x.id)) : null;
     hesapDurum = {acik:true, profil:p.data(), harcamalar:liste(h), giden:liste(g), gelen:liste(a)};
     hesapSonYukleme = Date.now();
     /* yeni gelen para bildirimi (ilk yüklemede toplu bildirme) */
     if(onceki){
       const yeni = hesapDurum.gelen.filter(x=> !onceki.has(x.id) && x.durum === "tamam");
-      if(yeni.length) toast("Hesabına " + hesapTL(yeni[0].tutar) + " geldi — " + yeni[0].gonderenAd);
+      if(yeni.length && !gizliMod && !$("#ekran-uygulama").classList.contains("gizli")) toast("Hesabına " + hesapTL(yeni[0].tutar) + " geldi — " + yeni[0].gonderenAd);
     }
   }catch(e){
+    if(!gecerli())return null;
     hesapDurum = {acik:false, hata: (e && e.code) || "hata", mesaj: hesapHataMesaji(e)};
     hesapSonYukleme = Date.now();
     try{ hataKaydet("hesapYukle", e); }catch(_){}
@@ -4079,9 +4251,10 @@ async function hesapYukle(zorla){
   return hesapDurum;
 }
 async function hesapKartTazele(zorla){
-  try{ await tumOdemeOnbellegiHazirla(); }catch(e){}
-  await hesapYukle(zorla);
-  hesapKartCiz();
+  const uid=kullanici?.uid;
+  try{await tumOdemeOnbellegiHazirla();}catch{if(uid===kullanici?.uid)$("#hesap-bakiye").textContent="—";return;}
+  if(uid!==kullanici?.uid)return;
+  if(await hesapYukle(zorla) && uid===kullanici?.uid)hesapKartCiz();
 }
 function hesapKartCiz(){
   const bak = $("#hesap-bakiye"), alt = $("#hesap-alt"), no = $("#hesap-no-yazi");
@@ -4109,8 +4282,8 @@ function hesapKartCiz(){
     return;
   }
   const h = hesapHesapla();
-  no.textContent = hesapNoYaz(d.profil.hesapNo);
-  bak.textContent = gizliMod ? "••••" : hesapTL(h ? h.bakiye : 0);
+  no.textContent=gizliMod?"":hesapNoYaz(d.profil.hesapNo);
+  bak.textContent=gizliMod?"••••":!tumOdemelerQS?"—":hesapTL(h?h.bakiye:0);
   alt.textContent = "Aldığın ödemeler otomatik girer. Şirket hesabından ayrıdır.";
   ac.classList.add("gizli"); isl.classList.remove("gizli");
 }
@@ -4462,34 +4635,7 @@ function masrafCiz(){
         .then(()=> toast(m.odendi ? "Masraf tekrar açıldı" : "Masraf ödendi olarak işaretlendi ✔")).catch(hataGoster);
     });
     btnler[1].addEventListener("click", async ()=>{
-      const kopya = {...m}; delete kopya.id;
-      /* Fişi silmeden ÖNCE belleğe al ki "GERİ AL" onu da geri getirebilsin */
-      let fisYedek = null;
-      let fisOkunamadi = false;
-      if(m.fisli){
-        try{
-          const fd = await kokRef().collection("fisler").doc(m.id).get();
-          if(fd.exists) fisYedek = fd.data();
-        }catch(e){
-          /* KRİTİK (0.1.0.7): eskiden bu hata sessizce yutuluyor, fiş YİNE DE
-             siliniyordu. Yedek alınamadığı için "GERİ AL" fişi geri getiremiyor,
-             fotoğraf KALICI olarak kayboluyordu — kullanıcı bunu fark etmiyordu
-             çünkü masraf kaydı geri geliyordu.
-             Artık yedek alınamazsa fiş SİLİNMİYOR. */
-          fisOkunamadi = true;
-          try{ hataKaydet("fisYedek", e); }catch(_){}
-        }
-        if(fisOkunamadi){
-          toast("⚠️ Fiş fotoğrafı okunamadı — masraf silinmedi. İnternetini kontrol et.");
-          return;
-        }
-        kokRef().collection("fisler").doc(m.id).delete().catch(()=>{});
-      }
-      try{
-        await kokRef().collection("masraflar").doc(m.id).delete();
-        toastGeriAlVeri("Masraf silindi", "masraflar", m.id, kopya,
-                        fisYedek ? {koleksiyon:"fisler", veri:fisYedek} : null);
-      }catch(e){ hataGoster(e); }
+      await ekliKayitSil("masraflar",m,"fisler","Masraf silindi");
     });
     ul.appendChild(li);
   });
@@ -4497,12 +4643,15 @@ function masrafCiz(){
 
 /* ---------- ⏳ Beklenen ödemeler (sözü verilen, henüz eline geçmemiş para) ---------- */
 function beklenenDinle(){
+  const uid=kullanici.uid,nesil=maliOturum;
   dinleyiciBeklenen = kokRef().collection("beklenenler").onSnapshot(qs=>{
+    if(kullanici?.uid!==uid||nesil!==maliOturum)return;
     beklenenler = [];
-    qs.forEach(doc=> beklenenler.push({id:doc.id, ...doc.data()}));
+    qs.forEach(doc=> beklenenler.push({...doc.data(),id:doc.id}));
     beklenenler.sort((a,b)=> (a.tarih||"") < (b.tarih||"") ? -1 : 1);
     beklenenCiz();
   }, ()=>{
+    if(kullanici?.uid!==uid||nesil!==maliOturum)return;
     /* Aynı kritik hata: boş hata callback'i. Bağlantı koptuğunda
        beklenen ödemeler ekranı sessizce donuyor, yeni kayıt görünmüyordu. */
     dinleyiciBeklenen = null;
@@ -4542,39 +4691,42 @@ function beklenenCiz(){
       '<button class="sil" aria-label="Sil">🗑️</button>';
     const btnler = li.querySelectorAll("[aria-label]");
     btnler[0].addEventListener("click", async ()=>{
-      /* Tahsil edildi: gerçek bir ödeme kaydına dönüştürülür.
-
-         DÜZELTME (0.0.2.7): burada `aitAy` körü körüne bugünün ayına yazılıyordu.
-         Bu, uygulamanın çekirdek FIFO kuralını ATLIYORDU — normal ödeme ekranında
-         `enEskiOdenmemisAy()` çalışır ve geçen aydan ödenmemiş bakiyen varsa avans
-         ORAYA sayılır, yoksa bulunduğun aya düşer. Beklenen ödemeden tahsil edilen
-         para bu kuralın dışında kalıyordu, yani aynı para hangi düğmeyle
-         kaydedildiğine göre farklı aya yazılabiliyordu.
-         Artık normal akışla birebir aynı: önce en eski ödenmemiş ay sorulur. */
+      if(btnler[0].disabled || !kullanici)return;
+      const uid=kullanici.uid, nesil=maliOturum, kok=kokRef();
+      const bek=kok.collection("beklenenler").doc(b.id);
+      const hedef=kok.collection("odemeler").doc();
+      const etkin=()=>maliIslemAcik(uid,nesil);
+      btnler[0].disabled=true;
       try{
-        const bugun = tarihId(new Date());
-        let aitAy = bugun.slice(0,7);
-        try{
-          const enEski = await enEskiOdenmemisAy();
-          if(enEski) aitAy = enEski;
-        }catch(e){}   /* FIFO sorgusu başarısız olursa bugünün ayına düş (veri kaybı yok) */
-        await kokRef().collection("odemeler").add({
-          tarih: bugun, aitAy, tutar: Number(b.tutar)||0,
-          tur: b.tur || "avans",
-          not: (b.not||"") + " (beklenenden tahsil edildi)",
-          olusturma: firebase.firestore.FieldValue.serverTimestamp()
+        const bugun=tarihId(new Date());
+        // Diğer ödeme girişleriyle aynı FIFO. Okuma hatasında tahsilatı askıda bırak.
+        // Henüz açılmamış bir abonelik, boş geçmiş olarak değerlendirilmez.
+        const gecmis=await Promise.all([
+          tumGirdilerQS||kok.collection("girdiler").get(),tumOdemeOnbellegiHazirla()
+        ]);
+        if(!etkin())return;
+        if(!tumGirdilerQS)tumGirdilerQS=gecmis[0];
+        const aitAy=(await enEskiOdenmemisAy()) || bugun.slice(0,7);
+        if(!etkin())return;
+        await db.runTransaction(async tx=>{
+          const kayit=await tx.get(bek);
+          maliKaydiDogrula(kayit,b,etkin);
+          const v=kayit.data();
+          tx.set(hedef,{
+            tarih:bugun,aitAy,tutar:Number(v.tutar)||0,tur:v.tur||"avans",
+            not:(v.not||"")+" (beklenenden tahsil edildi)",
+            olusturma:firebase.firestore.FieldValue.serverTimestamp()
+          });
+          tx.delete(bek);
         });
-        await kokRef().collection("beklenenler").doc(b.id).delete();
-        const [yy,aa] = aitAy.split("-").map(Number);
-        toast("💵 Tahsil edildi → "+AYLAR[aa-1]+" "+yy+" hesabına yazıldı ✓");
-      }catch(e){ hataGoster(e); }
+        if(!etkin())return;
+        const [yy,aa]=aitAy.split("-").map(Number);
+        toast("Tahsil edildi · "+AYLAR[aa-1]+" "+yy+" hesabına yazıldı ✓");
+      }catch(e){if(etkin())maliIslemHatasi(e);}
+      finally{btnler[0].disabled=false;}
     });
     btnler[1].addEventListener("click", async ()=>{
-      const kopya = {...b}; delete kopya.id;
-      try{
-        await kokRef().collection("beklenenler").doc(b.id).delete();
-        toastGeriAlVeri("Beklenen ödeme silindi", "beklenenler", b.id, kopya);
-      }catch(e){ hataGoster(e); }
+      await ekliKayitSil("beklenenler",b,null,"Beklenen ödeme silindi");
     });
     ul.appendChild(li);
   });
@@ -5345,31 +5497,75 @@ function hafifModUygula(){
   if(kutu) kutu.checked = acik;
   return acik;
 }
-const AZ_HAREKET = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
-function sayacAnim(el, hedef, ozelSure){
-  if(gizliMod){ el.textContent = "•••• ₺"; el.dataset.deger = hedef; return; }
-  const ilkSefer = el.dataset.deger === undefined;   /* uygulama yeni açıldı → 0'dan say */
-  const eski = Number(el.dataset.deger)||0;
-  el.dataset.deger = hedef;
-  if(AZ_HAREKET || Math.abs(hedef-eski) < 0.5){ el.textContent = paraFmt(hedef); return; }
-  const bas = performance.now();
-  const sure = ozelSure || (ilkSefer ? 1300 : 600);  /* ilk açılışta daha uzun, keyifli sayım */
-  function adim(t){
-    const k = Math.min(1, (t-bas)/sure);
-    el.textContent = paraFmt(eski + (hedef-eski)*(1-Math.pow(1-k,3)));
-    if(k<1) requestAnimationFrame(adim);
-    else{ el.classList.remove("para-pop"); void el.offsetWidth; el.classList.add("para-pop"); }
+const etkinSayaclar = new Map();
+let sayacKaresi=0;
+function sayaciBirak(el){
+  etkinSayaclar.delete(el);
+  if(!etkinSayaclar.size && sayacKaresi){
+    cancelAnimationFrame(sayacKaresi);sayacKaresi=0;
   }
-  requestAnimationFrame(adim);
 }
-/* Özet kutularındaki paraları sırayla (kademeli) 0'dan saydır */
-function paraKutulariCanlandir(kokSel){
-  if(gizliMod) return;
-  document.querySelectorAll(kokSel+" .deger[data-para]").forEach((el,i)=>{
-    const hedef = Number(el.dataset.para)||0;
-    if(AZ_HAREKET){ el.textContent = paraFmt(hedef); return; }
-    setTimeout(()=> sayacAnim(el, hedef, 800), 60*i);
-  });
+function sayacKaresiniCiz(t){
+  sayacKaresi=0;
+  for(const [el,s] of etkinSayaclar){
+    if(!el.isConnected){etkinSayaclar.delete(el);continue;}
+    const bitir=gizliMod || document.hidden || hareketTercihi.matches || !!el.closest(".gizli,[hidden]");
+    const k=bitir?1:Math.max(0,Math.min(1,(t-s.bas)/s.sure));
+    // Başlarken ve hedefe varırken rakam geçişleri yavaşlar.
+    const ilerleme=k*k*(3-2*k);
+    s.gosterilen=k===1?s.hedef:s.ilk+(s.hedef-s.ilk)*ilerleme;
+    const metin=gizliMod?"•••• ₺":s.bicim(s.gosterilen);
+    if(el.textContent!==metin)el.textContent=metin;
+    if(k===1)etkinSayaclar.delete(el);
+  }
+  if(etkinSayaclar.size)sayacKaresi=requestAnimationFrame(sayacKaresiniCiz);
+}
+document.addEventListener("visibilitychange",()=>{
+  if(document.hidden && sayacKaresi){
+    cancelAnimationFrame(sayacKaresi);sayacKaresiniCiz(performance.now());
+  }
+});
+function sayacAnim(el, hedef, sure=850, bicim=paraFmt, sifirdan=false){
+  const onceki=etkinSayaclar.get(el);
+  if(onceki && onceki.hedef===hedef && !sifirdan && !gizliMod)return;
+  const ilk=sifirdan?0:onceki?.gosterilen??(Number(el.dataset.deger)||0);
+  el.dataset.deger=hedef;
+  if(gizliMod || document.hidden || hareketTercihi.matches || ilk===hedef || sure<=0 || el.closest(".gizli,[hidden]")){
+    sayaciBirak(el);
+    el.textContent=gizliMod?"•••• ₺":bicim(hedef);
+    return;
+  }
+  el.textContent=bicim(ilk);
+  etkinSayaclar.set(el,{ilk,hedef,sure,bicim,gosterilen:ilk,bas:performance.now()});
+  if(!sayacKaresi)sayacKaresi=requestAnimationFrame(sayacKaresiniCiz);
+}
+// Para kutusu yenilenirken önceki kareyi aynı etiket ve döneme devret.
+function kutuDegerleri(kokSel,donem){
+  const kok=document.querySelector(kokSel),durumlar=new Map();
+  if(!kok)return durumlar;
+  for(const el of kok.querySelectorAll(".deger[data-para]")){
+    if(kok.dataset.donem===donem && !gizliMod){
+      durumlar.set(el.previousElementSibling.textContent,etkinSayaclar.get(el) || {hedef:Number(el.dataset.para)});
+    }
+    sayaciBirak(el);
+  }
+  kok.dataset.donem=donem;
+  return durumlar;
+}
+function paraKutulariCanlandir(kokSel,eski){
+  for(const el of document.querySelectorAll(kokSel+" .deger[data-para]")){
+    const hedef=Number(el.dataset.para)||0, onceki=eski.get(el.previousElementSibling.textContent);
+    if(onceki){
+      el.dataset.deger=onceki.gosterilen??onceki.hedef;
+      if(onceki.hedef===hedef && onceki.bicim && !gizliMod && !document.hidden && !hareketTercihi.matches && !el.closest(".gizli,[hidden]")){
+        el.textContent=onceki.bicim(onceki.gosterilen);
+        etkinSayaclar.set(el,onceki);
+        if(!sayacKaresi)sayacKaresi=requestAnimationFrame(sayacKaresiniCiz);
+        continue;
+      }
+    }
+    sayacAnim(el,hedef,800);
+  }
 }
 
 /* ---------- Döviz/altın kurları (6 saatte bir yenilenir, çevrimdışı son bilineni kullanır) ---------- */
@@ -5405,6 +5601,7 @@ async function kurGetir(){
   return kurVeri;
 }
 async function kurSatirYaz(kalan){
+  const uid=kullanici?.uid;
   const el = $("#kur-satir"); if(!el) return;
   if(gizliMod || !(kalan>0)){ el.textContent = ""; return; }
   /* Kur servisi dış bir kaynak; erişilemezse burası yakalanmayan bir söz
@@ -5412,6 +5609,7 @@ async function kurSatirYaz(kalan){
      boş kalmalı, hata fırlatmamalı. */
   let k = null;
   try{ k = await kurGetir(); }catch(e){ el.textContent = ""; return; }
+  if(!uid||uid!==kullanici?.uid)return;
   if(!k || !(k.usd>0 || k.gram>0)){ el.textContent = ""; return; }
   /* kur beklerken kart değişmiş olabilir; güncel değeri esas al */
   const simdiki = Number($("#sirket-bakiye").dataset.deger);
@@ -5431,7 +5629,19 @@ async function kurSatirYaz(kalan){
    Boş bırakılırsa halka açık köprüler denenir (her zaman güvenilir değildir). */
 const OZEL_KOPRU = "";   /* Köprü kurulunca adres buraya (KOPRU-KURULUM.md) */
 
-async function koprudenGetir(hedefUrl){
+async function medyaGetir(url,tur,anaSinyal){
+  if(anaSinyal?.aborted)return null;
+  const ctrl=new AbortController(),iptal=()=>ctrl.abort();
+  anaSinyal?.addEventListener("abort",iptal,{once:true});
+  const zaman=setTimeout(iptal,8000);
+  try{
+    const r=await fetch(url,{signal:ctrl.signal,referrerPolicy:"no-referrer",credentials:"omit"});
+    if(!r.ok)return null;
+    return await (tur==="metin"?r.text():r.json());
+  }catch{return null;}
+  finally{clearTimeout(zaman);anaSinyal?.removeEventListener("abort",iptal);}
+}
+async function koprudenGetir(hedefUrl,sinyal){
   const kodlu = encodeURIComponent(hedefUrl);
   const koprular = [];
   if(OZEL_KOPRU) koprular.push(OZEL_KOPRU.replace(/\/$/,"") + "/?url=" + kodlu);
@@ -5441,12 +5651,9 @@ async function koprudenGetir(hedefUrl){
     "https://api.codetabs.com/v1/proxy?quest=" + kodlu
   );
   for(const url of koprular){
-    try{
-      const r = await zamanAsimli(fetch(url), 8000);  /* 8 sn cevap yoksa sıradakine geç */
-      if(!r || !r.ok) continue;
-      const metin = await zamanAsimli(r.text(), 6000);
-      if(metin && metin.length > 200) return metin;
-    }catch(e){}
+    if(sinyal?.aborted)break;
+    const metin=await medyaGetir(url,"metin",sinyal);
+    if(metin && metin.length>200)return metin;
   }
   return null;
 }
@@ -5488,7 +5695,9 @@ function sureBicim(sn){
   return sa > 0 ? sa+":"+String(dk).padStart(2,"0")+":"+String(s2).padStart(2,"0") : dk+":"+String(s2).padStart(2,"0");
 }
 /* Piped: tarayıcıya doğrudan açık YouTube arama servisi — köprü gerektirmez */
-async function videoAraDogrudan(q){
+const videoKimligi=id=>typeof id==="string"&&/^[A-Za-z0-9_-]{11}$/.test(id);
+let videoIstek=null;
+async function videoAraDogrudan(q,sinyal){
   const servisler = [
     "https://pipedapi.kavin.rocks",
     "https://api.piped.private.coffee",
@@ -5498,13 +5707,12 @@ async function videoAraDogrudan(q){
   const invServisler = ["https://inv.nadeko.net", "https://invidious.nerdvpn.de"];
   for(const kok of invServisler){
     try{
-      const r = await zamanAsimli(fetch(kok + "/api/v1/search?q=" + encodeURIComponent(q) + "&type=video&region=TR"), 8000);
-      if(!r || !r.ok) continue;
-      const j = await r.json();
+      if(sinyal.aborted)return null;
+      const j=await medyaGetir(kok+"/api/v1/search?q="+encodeURIComponent(q)+"&type=video&region=TR","json",sinyal);
       if(!Array.isArray(j) || !j.length) continue;
       const liste = [];
       j.forEach(v=>{
-        if(liste.length >= 20 || !v || !v.videoId) return;
+        if(liste.length>=20||!videoKimligi(v?.videoId))return;
         liste.push({
           id: String(v.videoId),
           b: String(v.title||""),
@@ -5517,9 +5725,8 @@ async function videoAraDogrudan(q){
   }
   for(const kok of servisler){
     try{
-      const r = await zamanAsimli(fetch(kok+"/search?q="+encodeURIComponent(q)+"&filter=videos"), 8000);
-      if(!r || !r.ok) continue;
-      const j = await r.json();
+      if(sinyal.aborted)return null;
+      const j=await medyaGetir(kok+"/search?q="+encodeURIComponent(q)+"&filter=videos","json",sinyal);
       const kaynak = Array.isArray(j) ? j : (j && j.items);
       if(!Array.isArray(kaynak) || !kaynak.length) continue;
       const liste = [];
@@ -5539,44 +5746,54 @@ async function videoAraDogrudan(q){
   }
   return null;
 }
+function videoAramayiBirak(){
+  if(videoIstek){videoIstek.abort();videoIstek=null;$("#video-sonuclar").textContent="";}
+}
 async function videoAra(q){
+  videoAramayiBirak();
+  const ctrl=videoIstek=new AbortController();
+  const uid=kullanici?.uid;
   const kap = $("#video-sonuclar");
   kap.innerHTML = '<div class="bos-mesaj">🔎 "'+q.replace(/</g,"&lt;")+'" aranıyor...</div>';
   /* 1. katman: doğrudan servisler · 2. katman: köprüyle YouTube */
-  let liste = await videoAraDogrudan(q);
+  let liste=await videoAraDogrudan(q,ctrl.signal);
+  if(videoIstek!==ctrl)return;
   if(!liste){
-    const metin = await koprudenGetir("https://www.youtube.com/results?search_query="+encodeURIComponent(q)+"&hl=tr&gl=TR");
+    const metin=await koprudenGetir("https://www.youtube.com/results?search_query="+encodeURIComponent(q)+"&hl=tr&gl=TR",ctrl.signal);
+    if(videoIstek!==ctrl)return;
     liste = metin ? ytSonuclariAyikla(metin) : [];
   }
-  if(!liste || !liste.length){
+  videoIstek=null;
+  if(!uid||kullanici?.uid!==uid)return;
+  liste=(liste||[]).filter(v=>videoKimligi(v?.id));
+  if(!liste.length){
     kap.innerHTML = '<div class="bos-mesaj">Arama hatları şu an kapalı 📡 Birazdan tekrar dene.<br><br>' +
       '<a class="btn btn-cizgili" style="display:inline-block;text-decoration:none" ' +
       'href="https://m.youtube.com/results?search_query=' + encodeURIComponent(q) + '" target="_blank" rel="noopener">▶️ Aramayı YouTube\'da aç</a></div>';
     return;
   }
-  if(!liste.length){
-    kap.innerHTML = '<div class="bos-mesaj">Aramaya şu an ulaşılamadı 📡 İnternetini kontrol edip tekrar dene.</div>';
-    return;
-  }
-  try{ localStorage.setItem("video:son", JSON.stringify({q, liste, t:Date.now()})); }catch(e){}
+  try{localStorage.setItem("video:son:"+uid,JSON.stringify({q,liste,t:Date.now()}));}catch{}
   videoSonucBas(liste);
 }
 function videoSonucBas(liste){
   const kap = $("#video-sonuclar");
   kap.innerHTML = "";
-  liste.forEach(v=>{
+  if(!Array.isArray(liste))return;
+  liste.slice(0,20).forEach(v=>{
+    if(!videoKimligi(v?.id))return;
     const b = document.createElement("button");
     b.className = "vid-kart";
     b.innerHTML =
       '<span class="vid-kapak-kap"><img class="vid-kapak" loading="lazy" alt="" src="https://i.ytimg.com/vi/'+v.id+'/mqdefault.jpg">'+
-      (v.sure ? '<span class="vid-sure">'+v.sure.replace(/</g,"&lt;")+'</span>' : '<span class="vid-sure" style="background:#C62828">CANLI</span>')+'</span>'+
-      '<span class="vid-bilgi"><span class="vid-baslik">'+v.b.replace(/</g,"&lt;")+'</span>'+
-      '<span class="vid-kanal">'+v.k.replace(/</g,"&lt;")+'</span></span>';
+      (v.sure ? '<span class="vid-sure">'+esc(v.sure)+'</span>' : '<span class="vid-sure" style="background:#C62828">CANLI</span>')+'</span>'+
+      '<span class="vid-bilgi"><span class="vid-baslik">'+esc(v.b)+'</span>'+
+      '<span class="vid-kanal">'+esc(v.k)+'</span></span>';
     b.addEventListener("click", ()=> videoOynat(v));
     kap.appendChild(b);
   });
 }
 function videoOynat(v){
+  if(!videoKimligi(v?.id)||typeof v.b!=="string")return;
   tvAcikKanal = {ad: v.b.slice(0,60), kisa:"▶", renk:"#CC0000",
                  url: "https://www.youtube.com/watch?v="+v.id,
                  ytLive: "https://www.youtube.com/watch?v="+v.id, tur:"video"};
@@ -5599,7 +5816,7 @@ function videoSayfaAc(){
       cipKap.appendChild(b);
     });
     try{
-      const sakli = JSON.parse(localStorage.getItem("video:son")||"null");
+      const sakli = JSON.parse(localStorage.getItem("video:son:"+kullanici.uid)||"null");
       if(sakli && sakli.liste && sakli.liste.length){
         $("#video-ara").value = sakli.q || "";
         videoSonucBas(sakli.liste);
@@ -5615,7 +5832,7 @@ let tvAcikKanal = null;
 async function tvVideoBul(k){
   try{
     const c = JSON.parse(localStorage.getItem("tvvid:"+k.ad)||"null");
-    if(c && c.v && Date.now()-c.t < 30*60*1000) return c.v;
+    if(videoKimligi(c?.v)&&Date.now()-c.t<30*60*1000)return c.v;
   }catch(e){}
   const canliUrl = k.ytLive || (k.ytId ? "https://www.youtube.com/channel/"+k.ytId+"/live" : null);
   if(!canliUrl) return null;
@@ -5644,7 +5861,7 @@ async function tvOynat(k){
   try{
     /* Daha önce arkaplanda bulunmuş daha taze kimlik varsa onu tercih et */
     const c2 = JSON.parse(localStorage.getItem("tvvid:"+k.ad)||"null");
-    if(c2 && c2.v) vid = c2.v;
+    if(videoKimligi(c2?.v)&&Date.now()-c2.t<30*60*1000)vid=c2.v;
   }catch(e){}
   if(!vid){
     vid = await tvVideoBul(k);
@@ -5700,7 +5917,25 @@ function tvCiz(){
 
 /* ---------- 📰 GÜNDEM: Google Haberler RSS (canlı, önbellekli) ---------- */
 /* HABER_KAYNAK → sabitler.js'e taşındı */
-let haberKat = "gundem", haberSayac = null;
+let haberKat="gundem",haberSayac=0,haberIstek=null;
+function haberAramayiBirak(){
+  clearTimeout(haberSayac);haberSayac=0;haberIstek?.abort();haberIstek=null;
+}
+function medyaBirak(){
+  haberAramayiBirak();videoAramayiBirak();
+  if(tvAcikKanal)tvKapat();
+}
+document.addEventListener("kasa-aciliyor",medyaBirak);
+document.addEventListener("oturum-temizle",()=>{
+  medyaBirak();acikHaber=null;
+  $("#video-cipler").textContent=$("#video-sonuclar").textContent="";
+  $("#haber-ara").value=$("#video-ara").value="";
+  $("#haber-detay").classList.add("gizli");
+});
+document.addEventListener("visibilitychange",()=>{
+  if(document.hidden)haberAramayiBirak();
+  else if(aktifGoruntu==="haber"&&!$("#ekran-uygulama").classList.contains("gizli")&&!$("#pin-ekran").classList.contains("acik"))haberYukle(false);
+});
 function habercik(t){ /* göreli zaman */
   const dk = Math.floor((Date.now()-t)/60000);
   if(dk < 1) return "az önce";
@@ -5734,11 +5969,9 @@ function rssAyristir(xmlMetin){
   return liste.slice(0, 15);
 }
 /* rss2json: tarayıcıya doğrudan açık haber servisi — köprü gerektirmez */
-async function haberCekDogrudan(kat){
+async function haberCekDogrudan(kat,sinyal){
   try{
-    const r = await fetch("https://api.rss2json.com/v1/api.json?rss_url=" + encodeURIComponent(HABER_KAYNAK[kat]));
-    if(!r.ok) return null;
-    const j = await r.json();
+    const j=await medyaGetir("https://api.rss2json.com/v1/api.json?rss_url="+encodeURIComponent(HABER_KAYNAK[kat]),"json",sinyal);
     if(!j || j.status !== "ok" || !Array.isArray(j.items) || !j.items.length) return null;
     return j.items.slice(0, 15).map(it=>{
       let b = String(it.title||"");
@@ -5750,11 +5983,11 @@ async function haberCekDogrudan(kat){
     });
   }catch(e){ return null; }
 }
-async function haberCek(kat){
+async function haberCek(kat,sinyal){
   /* 1. katman: doğrudan servis · 2. katman: köprüler */
-  const dogrudan = await haberCekDogrudan(kat);
+  const dogrudan=await haberCekDogrudan(kat,sinyal);
   if(dogrudan && dogrudan.length) return dogrudan;
-  const metin = await koprudenGetir(HABER_KAYNAK[kat]);
+  const metin=await koprudenGetir(HABER_KAYNAK[kat],sinyal);
   if(!metin) return null;
   const liste = rssAyristir(metin);
   return liste.length ? liste : null;
@@ -5810,6 +6043,8 @@ function haberDetayAc(h){
 }
 async function haberYukle(zorla){
   const kap = $("#haber-liste"); if(!kap) return;
+  haberAramayiBirak();
+  const kat=haberKat,ctrl=haberIstek=new AbortController();
   /* Önbellek: 5 dk taze, internetsizken de son gündem */
   let sakli = null;
   try{ sakli = JSON.parse(localStorage.getItem("haber:"+haberKat)||"null"); }catch(e){}
@@ -5819,20 +6054,19 @@ async function haberYukle(zorla){
     if(!(sakli && sakli.liste && sakli.liste.length))
       kap.innerHTML = '<div class="bos-mesaj" style="color:#5A5646">Haberler yükleniyor...</div>';
     else haberBas(sakli.liste, sakli.t);  /* eskiyi göster, arkada tazele */
-    const liste = await haberCek(haberKat);
+    const liste=await haberCek(kat,ctrl.signal);
+    if(haberIstek!==ctrl||haberKat!==kat)return;
     if(liste){
-      try{ localStorage.setItem("haber:"+haberKat, JSON.stringify({t: Date.now(), liste})); }catch(e){}
+      try{ localStorage.setItem("haber:"+kat, JSON.stringify({t: Date.now(), liste})); }catch(e){}
       haberBas(liste, Date.now());
     }else if(!(sakli && sakli.liste && sakli.liste.length)){
       haberBas(null);
     }
   }
-  /* Sayfa açık kaldıkça 5 dk'da bir kendini yeniler */
-  clearInterval(haberSayac);
-  haberSayac = setInterval(()=>{
-    if(aktifGoruntu === "haber") haberYukle(true);
-    else clearInterval(haberSayac);
-  }, 5*60*1000);
+  haberIstek=null;
+  haberSayac=setTimeout(()=>{
+    if(aktifGoruntu==="haber"&&!document.hidden)haberYukle(true);
+  },300000);
 }
 
 /* ---------- 📊 Gelir-Gider grafiği (kütüphanesiz, tema uyumlu) ---------- */
@@ -6273,55 +6507,81 @@ function sesKomutCoz(m){
 }
 
 /* ---------- 🔊 Gürültü Ölçer ---------- */
+// Kalibre edilmemiş mikrofon için yalnızca dijital sinyal seviyesi gösterilir.
 function dbHesapla(rms){
-  if(!(rms > 0)) return 30;
-  const db = Math.round(20 * Math.log10(rms) + 94);   /* kaba kalibrasyon */
-  return Math.max(30, Math.min(110, db));
+  return rms>0 ? Math.round(20*Math.log10(rms)) : -Infinity;
 }
 function dbDurum(db){
-  if(db >= 85) return {m:"⚠️ TEHLİKELİ — kulak koruyucu TAK!", r:"var(--gelmedi)"};
-  if(db >= 70) return {m:"Gürültülü — uzun süre kalma", r:"var(--sari)"};
-  return {m:"Güvenli seviye ✓", r:"var(--tam)"};
+  if(!Number.isFinite(db))return {m:"Sinyal bekleniyor",r:"var(--soluk)"};
+  if(db>=-6)return {m:"Çok güçlü sinyal",r:"var(--gelmedi)"};
+  if(db>=-20)return {m:"Güçlü sinyal",r:"var(--sari)"};
+  return {m:"Mikrofon giriş seviyesi",r:"var(--metin)"};
 }
-let sesAkis = null, sesCtx = null;
-async function sesBaslat(){
-  try{
-    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
-      toast("Bu telefonda mikrofon ölçümü desteklenmiyor 😕"); return;
-    }
-    sesAkis = await navigator.mediaDevices.getUserMedia({audio: true});
-    sesCtx = new (window.AudioContext || window.webkitAudioContext)();
-    const kaynak = sesCtx.createMediaStreamSource(sesAkis);
-    const coz = sesCtx.createAnalyser();
-    coz.fftSize = 2048;
-    kaynak.connect(coz);
-    const veri = new Float32Array(coz.fftSize);
-    $("#ses-alan").classList.remove("gizli");
-    (function olc(){
-      if(!sesAkis) return;
-      coz.getFloatTimeDomainData(veri);
-      let kare = 0;
-      for(let i = 0; i < veri.length; i++) kare += veri[i] * veri[i];
-      const rms = Math.sqrt(kare / veri.length);
-      const db = dbHesapla(rms);
-      const d = dbDurum(db);
-      $("#ses-db").textContent = db + " dB";
-      $("#ses-db").style.color = d.r;
-      $("#ses-durum").textContent = d.m;
-      $("#ses-durum").style.color = d.r;
-      const b = $("#ses-bar");
-      b.style.width = Math.min(100, (db - 30) / 80 * 100) + "%";
-      b.style.background = d.r;
-      requestAnimationFrame(olc);
-    })();
-  }catch(e){
-    toast("Mikrofon izni verilmedi ya da açılamadı 🎙️");
-  }
+let sesAkis=null,sesCtx=null,sesSirasi=0,sesKaresi=0,sesBekliyor=false;
+function aracAcik(){
+  return !document.hidden && !$("#goruntu-arac").classList.contains("gizli") &&
+    !$("#ekran-uygulama").classList.contains("gizli") && !$("#pin-ekran").classList.contains("acik");
 }
 function sesDurdur(){
-  try{ if(sesAkis){ sesAkis.getTracks().forEach(t=> t.stop()); sesAkis = null; } }catch(e){}
-  try{ if(sesCtx){ sesCtx.close(); sesCtx = null; } }catch(e){}
-  const sa = $("#ses-alan"); if(sa) sa.classList.add("gizli");
+  ++sesSirasi;sesBekliyor=false;
+  cancelAnimationFrame(sesKaresi);sesKaresi=0;
+  const akis=sesAkis,ctx=sesCtx;sesAkis=sesCtx=null;
+  akis?.getTracks().forEach(t=>t.stop());
+  try{ctx?.close()?.catch(()=>{});}catch{}
+  $("#ses-alan").classList.add("gizli");
+  $("#btn-ses-basla").textContent="🔊 Ölçümü başlat";
+  $("#btn-ses-basla").setAttribute("aria-pressed","false");
+}
+async function sesBaslat(){
+  if(sesBekliyor || sesAkis){sesDurdur();return;}
+  if(!aracAcik())return;
+  const Audio=window.AudioContext||window.webkitAudioContext;
+  if(!navigator.mediaDevices?.getUserMedia || !Audio){toast("Bu cihaz mikrofon ölçümünü desteklemiyor.");return;}
+  const sira=++sesSirasi;
+  sesBekliyor=true;
+  const btn=$("#btn-ses-basla");
+  btn.textContent="İsteği iptal et";btn.setAttribute("aria-pressed","true");
+  try{
+    const akis=await navigator.mediaDevices.getUserMedia({audio:true});
+    if(sira!==sesSirasi || !aracAcik()){
+      akis.getTracks().forEach(t=>t.stop());
+      if(sira===sesSirasi)sesDurdur();
+      return;
+    }
+    sesAkis=akis;sesBekliyor=false;btn.textContent="Ölçümü durdur";
+    for(const iz of akis.getTracks())iz.addEventListener("ended",()=>{if(sesSirasi===sira)sesDurdur();},{once:true});
+    const ctx=sesCtx=new Audio();
+    const kaynak=ctx.createMediaStreamSource(akis),coz=ctx.createAnalyser();
+    coz.fftSize=2048;kaynak.connect(coz);
+    if(ctx.state==="suspended")await ctx.resume();
+    if(sira!==sesSirasi)return;
+    const veri=new Float32Array(coz.fftSize);
+    const sayi=$("#ses-db"),durum=$("#ses-durum"),bar=$("#ses-bar");
+    sayi.textContent="—";durum.textContent="Sinyal bekleniyor";bar.style.transform="scaleX(0)";
+    $("#ses-alan").classList.remove("gizli");
+    let once=-100,son;
+    function olc(t){
+      if(sira!==sesSirasi)return;
+      if(!aracAcik()){sesDurdur();return;}
+      if(t-once>=100){
+        once=t;
+        coz.getFloatTimeDomainData(veri);
+        let kare=0;
+        for(let i=0;i<veri.length;i++)kare+=veri[i]*veri[i];
+        const db=dbHesapla(Math.sqrt(kare/veri.length));
+        if(db!==son){
+          son=db;const d=dbDurum(db);
+          sayi.textContent=Number.isFinite(db)?db+" dBFS":"—";durum.textContent=d.m;
+          sayi.style.color=durum.style.color=bar.style.background=d.r;
+          bar.style.transform="scaleX("+Math.max(0,Math.min(1,(db+70)/70))+")";
+        }
+      }
+      sesKaresi=requestAnimationFrame(olc);
+    }
+    olc(performance.now());
+  }catch{
+    if(sira===sesSirasi){sesDurdur();toast("Mikrofon açılamadı. Cihazın izin ayarlarını kontrol et.");}
+  }
 }
 
 /* ---------- 🧱 Tuğla Ustası ---------- */
@@ -6330,8 +6590,15 @@ function tuglaKesisim(oncekiX, oncekiW, yeniX, yeniW){
   const sag = Math.min(oncekiX + oncekiW, yeniX + yeniW);
   return sag > sol ? {x: sol, w: sag - sol} : null;
 }
-let oyun = null;
+let oyun=null,oyunKaresi=0;
+function oyunDurdur(){
+  cancelAnimationFrame(oyunKaresi);oyunKaresi=0;oyun=null;
+  $("#oyun-cnv").onpointerdown=null;
+  $("#oyun-alan").classList.add("gizli");
+}
 function oyunBaslat(){
+  if(!aracAcik())return;
+  oyunDurdur();
   $("#oyun-alan").classList.remove("gizli");
   const c = $("#oyun-cnv"), x = c.getContext("2d");
   const W = 300, H = 380, KAT = 26;
@@ -6364,16 +6631,21 @@ function oyunBaslat(){
     x.fillText("KAT: " + oyun.kat, 10, 24);
     if(rekor) { x.textAlign = "right"; x.fillText("REKOR: " + rekor, W - 10, 24); x.textAlign = "left"; }
   }
-  function adim(){
-    if(!oyun || oyun.bitti) return;
-    oyun.hx += oyun.hiz * oyun.yon;
+  const tur=oyun;
+  function adim(t){
+    if(oyun!==tur || oyun.bitti)return;
+    oyunKaresi=0;
+    if(!aracAcik()){oyun.son=null;return;}
+    const dt=oyun.son==null?0:Math.min(.05,(t-oyun.son)*.001);
+    oyun.son=t;
+    oyun.hx += oyun.hiz * oyun.yon * dt * 60;
     if(oyun.hx <= 0){ oyun.hx = 0; oyun.yon = 1; }
     if(oyun.hx + oyun.hw >= W){ oyun.hx = W - oyun.hw; oyun.yon = -1; }
     ciz();
-    requestAnimationFrame(adim);
+    oyunKaresi=requestAnimationFrame(adim);
   }
   function koy(){
-    if(!oyun) return;
+    if(oyun!==tur || !aracAcik())return;
     if(oyun.bitti){ oyunBaslat(); return; }  /* yeniden başlat */
     const son = oyun.kule[oyun.kule.length - 1];
     const kes = tuglaKesisim(son.x, son.w, oyun.hx, oyun.hw);
@@ -6399,8 +6671,7 @@ function oyunBaslat(){
   }
   c.onpointerdown = koy;
   $("#oyun-skor").textContent = "";
-  ciz();
-  requestAnimationFrame(adim);
+  ciz();oyun.adim=adim;oyunKaresi=requestAnimationFrame(adim);
 }
 
 /* ---------- 📐 Su Terazisi ---------- */
@@ -6431,24 +6702,61 @@ function teraziCiz(beta, gamma){
     dEl.style.color = duz ? "#35D07F" : "";
   }
 }
+let teraziSirasi=0,teraziBekliyor=false,teraziSon=-100;
 function teraziDinle(e){
-  if(!teraziAcik) return;
-  teraziCiz(Number(e.beta)||0, Number(e.gamma)||0);
+  if(!teraziAcik || !Number.isFinite(e.beta) || !Number.isFinite(e.gamma))return;
+  const t=performance.now();
+  if(t-teraziSon<32)return;
+  teraziSon=t;teraziCiz(e.beta,e.gamma);
+}
+function teraziDurdur(){
+  ++teraziSirasi;teraziAcik=teraziBekliyor=false;
+  window.removeEventListener("deviceorientation",teraziDinle);
+  $("#terazi-alan").classList.add("gizli");
+  $("#btn-terazi-basla").textContent="📐 Teraziyi başlat";
+  $("#btn-terazi-basla").setAttribute("aria-pressed","false");
 }
 async function teraziBaslat(){
-  if(!window.DeviceOrientationEvent){ toast("Bu telefonda eğim sensörü yok 😕"); return; }
+  if(teraziAcik || teraziBekliyor){teraziDurdur();return;}
+  if(!aracAcik())return;
+  if(!window.DeviceOrientationEvent){toast("Bu cihazda eğim sensörü bulunamadı.");return;}
+  const sira=++teraziSirasi;
+  teraziBekliyor=true;
+  $("#btn-terazi-basla").textContent="İsteği iptal et";
   try{
-    if(typeof DeviceOrientationEvent.requestPermission === "function"){
-      const izin = await DeviceOrientationEvent.requestPermission();  /* iPhone izni */
-      if(izin !== "granted"){ toast("Sensör izni verilmedi"); return; }
-    }
-  }catch(e){}
-  teraziAcik = true;
-  $("#terazi-alan").classList.remove("gizli");
-  window.removeEventListener("deviceorientation", teraziDinle);
-  window.addEventListener("deviceorientation", teraziDinle);
-  teraziCiz(0,0);
+    if(typeof DeviceOrientationEvent.requestPermission==="function" &&
+       await DeviceOrientationEvent.requestPermission()!=="granted")throw Error();
+    if(sira!==teraziSirasi)return;
+    if(!aracAcik()){teraziDurdur();return;}
+    teraziBekliyor=false;teraziAcik=true;teraziSon=-100;
+    $("#terazi-alan").classList.remove("gizli");
+    $("#terazi-cnv").getContext("2d").clearRect(0,0,260,260);
+    $("#terazi-derece").style.color="";
+    $("#terazi-derece").textContent="Sensör verisi bekleniyor…";
+    $("#btn-terazi-basla").textContent="Teraziyi durdur";
+    $("#btn-terazi-basla").setAttribute("aria-pressed","true");
+    window.addEventListener("deviceorientation",teraziDinle);
+  }catch{
+    if(sira===teraziSirasi){teraziDurdur();toast("Eğim sensörü açılamadı. Cihazın izin ayarlarını kontrol et.");}
+  }
 }
+function araclariDurdur(araVer=false){
+  if(sesAkis||sesBekliyor||sesCtx)sesDurdur();
+  if(teraziAcik||teraziBekliyor)teraziDurdur();
+  if(oyun){
+    if(araVer){cancelAnimationFrame(oyunKaresi);oyunKaresi=0;oyun.son=null;}
+    else oyunDurdur();
+  }
+}
+function araclaraDon(){
+  if(oyun&&!oyun.bitti&&!oyunKaresi&&aracAcik())oyunKaresi=requestAnimationFrame(oyun.adim);
+}
+document.addEventListener("kasa-aciliyor",()=>{araclariDurdur();kutlamayiBitir();});
+document.addEventListener("visibilitychange",()=>{
+  if(document.hidden){araclariDurdur(true);kutlamayiBitir();}else araclaraDon();
+});
+window.addEventListener("pagehide",()=>{araclariDurdur(true);kutlamayiBitir();});
+window.addEventListener("pageshow",araclaraDon);
 
 /* ---------- 🕌 Namaz Vakitleri ---------- */
 /* VAKIT_ADLAR → sabitler.js'e taşındı */
@@ -6525,62 +6833,51 @@ function emekKarneCiz(){
     "Helal olsun usta. Bu defter senin emeğinin senedi 📜";
 }
 
-/* ---------- 🌅 Günün kartı: selam + dönen içerik ---------- */
-const GUNUN_ICERIK = [
-  {t:"💬 Günün sözü", m:"Alın teri en helal paradır — döktüğünün hesabını tut, karşılığını sonuna kadar iste."},
-  {t:"😄 Günün fıkrası", m:"Usta çırağa: \"Su terazisini getir.\" Çırak: \"Usta su bitti, kola terazisi olur mu?\" 🧱"},
-  {t:"💡 Günün bilgisi", m:"Resmi tatilde çalışırsan kanunen 1 günlük ücretine ek olarak zamlı ücret hakkın doğar — patronla konuşurken bil."},
-  {t:"💬 Günün sözü", m:"Koca binalar tuğla tuğla, koca birikimler gün gün yükselir. Bugünü de işle 🏗️"},
-  {t:"😄 Günün fıkrası", m:"Patron: \"Bu iş yarına biter mi?\" Usta: \"Biter patron, hangi yarına olduğunu sen seç\" 😅"},
-  {t:"💡 Günün bilgisi", m:"Yıllık izin hakkı 1 yılı doldurunca başlar: 5 yıla kadar 14, 15 yıla kadar 20, sonrası 26 gün. Araçlar'da sayacın var."},
-  {t:"💬 Günün sözü", m:"Mesaiyi yazmayan, emeğini bağışlamış olur. Sen yaz, biz sayarız ⏰"},
-  {t:"😄 Günün fıkrası", m:"Şantiyede en uzun mesafe nedir? Yemek molasıyla iş arasındaki son 5 dakika 🍲"},
-  {t:"💡 Günün bilgisi", m:"Avans alırken tarihi ve tutarı hemen işle — ay sonu hesap tartışmasının ilacı kayıttır 📲"},
-  {t:"💬 Günün sözü", m:"Bugün kimse görmese de sen gördün: emeğini deftere yaz, defter unutmaz."},
-  {t:"😄 Günün fıkrası", m:"Kalfa: \"Bu duvar terazisinde mi?\" Çırak: \"Terazide usta ama kefesi hangisi bilmiyorum\" ⚖️"},
-  {t:"💡 Günün bilgisi", m:"Kıdem tazminatı her tam yıl için yaklaşık 30 günlük brüt ücrettir — Araçlar'daki hesaplayıcıya yıllarını yaz, gör."},
-  {t:"💬 Günün sözü", m:"Bugün döktüğün ter, yarın cebindeki paradır."},
-  {t:"💬 Günün sözü", m:"Duvar tuğla tuğla, servet gün gün örülür."},
-  {t:"💬 Günün sözü", m:"Beton bekler, hesap beklemez."},
-  {t:"💬 Günün sözü", m:"İskele kurulur, iş biter; emek asla boşa gitmez."},
-  {t:"💬 Günün sözü", m:"Çalışan demir pas tutmaz."},
-  {t:"💬 Günün sözü", m:"Sabır ve mala, ikisi de düz duvar örer."},
-  {t:"💬 Günün sözü", m:"Vinç yükü kaldırır, azim adamı kaldırır."},
-  {t:"💬 Günün sözü", m:"Erken kalkan yol alır, puantaj tutan hakkını alır."}
-];
-/* gununKartiCiz kaldırıldı — anaSelamCiz() zaten aynı zaman-bazlı selamı
-   veriyor, gunun-karti tamamen tekrardı. İçeriği gununIpucuEkle()'ye taşındı.
-   Eski SOZLER dizisi/gununSozCiz() de kaldırıldı — benzersiz sözler yukarıdaki
-   havuza taşındı, artık tek yerden (daha zengin) rotasyon dönüyor. */
 /* ---------- 🎊 Konfeti (kütüphanesiz) ---------- */
+let kutlamaTuvali=null,kutlamaKaresi=0,sonKutlama="";
+function kutlamayiBitir(){
+  cancelAnimationFrame(kutlamaKaresi);kutlamaKaresi=0;
+  kutlamaTuvali?.remove();kutlamaTuvali=null;
+  document.querySelector(".kayit-tik")?.remove();
+}
 function konfetiPatlat(){
-  if(AZ_HAREKET) return;
+  const anahtar=kullanici?.uid+":"+tarihId(new Date());
+  if(hareketTercihi.matches||document.hidden||sonKutlama===anahtar||$("#ekran-uygulama").classList.contains("gizli")||$("#goruntu-ana").classList.contains("gizli"))return;
+  sonKutlama=anahtar;
   const c = document.createElement("canvas");
-  c.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:9500";
+  kutlamaTuvali=c;
+  c.style.cssText="position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9500";
+  c.setAttribute("aria-hidden","true");
   document.body.appendChild(c);
-  const dpr = window.devicePixelRatio||1;
+  const hafif=document.documentElement.dataset.hafif==="1";
+  const dpr=Math.min(hafif?1:1.5,window.devicePixelRatio||1,Math.sqrt(1100000/Math.max(1,innerWidth*innerHeight)));
   c.width = innerWidth*dpr; c.height = innerHeight*dpr;
   const x = c.getContext("2d"); x.scale(dpr,dpr);
   const renkler = ["#FFC400","#35D07F","#4C9AFF","#FF5B52","#B388FF","#FFFFFF"];
-  const parcalar = Array.from({length:120}, ()=>({
+  const parcalar = Array.from({length:hafif?42:100}, ()=>({
     px: Math.random()*innerWidth, py: -20 - Math.random()*innerHeight*0.4,
     hy: 2 + Math.random()*3.5, hx: (Math.random()-0.5)*2.2,
     b: 5 + Math.random()*6, r: renkler[Math.floor(Math.random()*renkler.length)],
     d: Math.random()*Math.PI*2, dh: (Math.random()-0.5)*0.25
   }));
   const bas = performance.now();
-  (function adim(t){
-    const gecen = t - bas;
+  let son=bas;
+  function adim(t){
+    if(kutlamaTuvali!==c)return;
+    const gecen=t-bas;
+    if(gecen>=3200||hareketTercihi.matches||document.hidden){c.remove();kutlamaTuvali=null;kutlamaKaresi=0;return;}
+    const dt=(t-son)*.06;son=t;
+    x.globalAlpha=Math.min(1,(3200-gecen)/650);
     x.clearRect(0,0,innerWidth,innerHeight);
     parcalar.forEach(p=>{
-      p.py += p.hy; p.px += p.hx; p.d += p.dh;
+      p.py+=p.hy*dt;p.px+=p.hx*dt;p.d+=p.dh*dt;
       x.save(); x.translate(p.px, p.py); x.rotate(p.d);
       x.fillStyle = p.r; x.fillRect(-p.b/2, -p.b/3, p.b, p.b*0.66);
       x.restore();
     });
-    if(gecen < 3200) requestAnimationFrame(adim);
-    else c.remove();
-  })(bas);
+    kutlamaKaresi=requestAnimationFrame(adim);
+  }
+  adim(bas);
 }
 
 /* ---------- 🗓️ Resmi tatiller (2026 tam liste + 2027 sabitler) ---------- */
@@ -6615,7 +6912,7 @@ function aramaCalistir(){
           a: (v.santiye ? "📍 "+v.santiye+" · " : "") + (v.not ? String(v.not).slice(0,50) : durumEtiket(v.durum)),
           git: async ()=>{
             /* Önce veriyi getir, SONRA modalı aç — yoksa boş açılıyordu */
-            await ayaGecVeBekle(t.getFullYear(), t.getMonth());
+            if(!await ayaGecVeBekle(t.getFullYear(), t.getMonth()))return;
             gorunumSec("puantaj");
             modalAc(doc.id);
           }
@@ -6635,7 +6932,7 @@ function aramaCalistir(){
           b: paraFmt(o.tutar)+" — "+odemeTurEtiket(o.tur),
           a: t.getDate()+" "+AYLAR[t.getMonth()]+" "+t.getFullYear()+(o.not ? " · "+String(o.not).slice(0,40) : ""),
           git: async ()=>{
-            await ayaGecVeBekle(t.getFullYear(), t.getMonth());
+            if(!await ayaGecVeBekle(t.getFullYear(), t.getMonth()))return;
             gorunumSec("odemeler");
           }
         });
@@ -6708,7 +7005,7 @@ function aramaCalistir(){
 let bekciSonGun = tarihId(new Date());
 function gunDevriKontrol(){
   const su = tarihId(new Date());
-  if(su === bekciSonGun) return;
+  if(su===bekciSonGun || !kullanici || $("#ekran-uygulama").classList.contains("gizli"))return;
   const onceki = bekciSonGun;
   bekciSonGun = su;
   ayarlar.yevmiye=tarihteYevmiye(ayarlar,su);
@@ -6723,7 +7020,7 @@ function gunDevriKontrol(){
       ayiYukle();
       ayBarCiz();
     }
-    anaTazele();
+    hepsiniCiz();anaTazele();
   }catch(e){}
 }
 setInterval(gunDevriKontrol, 60000);
@@ -6882,7 +7179,8 @@ function bildirimSessizTazele(){
 
 /* ---------- 🩺 Bağlantı testi ---------- */
 function zamanAsimli(soz, ms){
-  return Promise.race([soz, new Promise(c=> setTimeout(()=> c(null), ms))]);
+  let zaman;
+  return Promise.race([soz,new Promise(c=>{zaman=setTimeout(()=>c(null),ms);})]).finally(()=>clearTimeout(zaman));
 }
 async function saglikTesti(){
   const btn = $("#btn-saglik"), kap = $("#saglik-sonuc");
@@ -7115,14 +7413,15 @@ function fotoSikistir(dosya){
              (Firestore'un 1MB/belge sınırına daha rahat sığar, daha net kalır).
              Tarayıcı encode desteklemiyorsa toDataURL sessizce başka format döner,
              onu algılayıp JPEG'e otomatik düşüyoruz — hiçbir cihazda bozulma olmaz. */
-          const webpDestekli = c.toDataURL("image/webp", 0.5).indexOf("data:image/webp") === 0;
+          const webpDestekli = document.createElement("canvas").toDataURL("image/webp",0.5).startsWith("data:image/webp");
           const format = webpDestekli ? "image/webp" : "image/jpeg";
           let kalite = 0.72, url = c.toDataURL(format, kalite);
           while(url.length > 500000 && kalite > 0.3){
             kalite -= 0.12;
             url = c.toDataURL(format, kalite);
           }
-          if(url.length > 900000) reddet(new Error("fotoğraf çok büyük"));
+          if(!url.startsWith("data:image/"))reddet(new Error("fotoğraf işlenemedi"));
+          else if(url.length > 900000) reddet(new Error("fotoğraf çok büyük"));
           else cozul(url);
         }catch(e){ reddet(e); }
       };
@@ -7150,73 +7449,70 @@ function tik(){
    DEĞİŞENLERİ gönderir. Ana kart ve özet bu önbellekten beslenir. */
 let tumGirdilerQS = null, tumOdemelerQS = null;
 let dinleyiciTumG = null, dinleyiciTumO = null;
+let dinlemeNesli=0,hesapSirasi=0,yilSirasi=0,ozetSirasi=0;
 function tumVeriDinle(){
-  if(dinleyiciTumG || !kullanici) return;
-  /* KRİTİK DÜZELTME: hata callback'i eskiden tamamen boştu. Firestore bir dinleyici
-     hata alınca onu KALICI olarak koparır (kendi kendine yeniden bağlanmaz), ama
-     `dinleyiciTumG` dolu kaldığı için yukarıdaki erken çıkış yüzünden bir daha asla
-     kurulamıyordu. İki ayrı sonuç doğuruyordu, ikisi de sessiz:
-       1) Dinleyici veri geldikten SONRA düşerse, önbellek o anki haliyle DONUYORDU —
-          ana ekran para kartı, sonraki tüm kayıtları görmeden eski rakamı göstermeye
-          devam ediyordu (kullanıcı yanlış bakiye görüyor, hiçbir uyarı yok).
-       2) Önbellek `null` kalırsa, ona bağlı CSV/Excel/PDF dışa aktarımları ödeme
-          listesini SESSİZCE BOŞ üretiyordu (patrona verilen raporda alınan tüm
-          avanslar eksik çıkıyordu).
-     Artık hata olunca önbellek ve tutamaç sıfırlanıyor; bir sonraki `tumVeriDinle()`
-     çağrısı dinleyiciyi yeniden kuruyor, kurulana kadar da `anaYukle()` içindeki
-     `get()` yedeği devreye giriyor. */
-  const dusursen = (hangi)=> ()=>{
-    if(hangi==="girdi"){ tumGirdilerQS = null; dinleyiciTumG = null; }
-    else{ tumOdemelerQS = null; dinleyiciTumO = null; }
-  };
-  dinleyiciTumG = kokRef().collection("girdiler").onSnapshot(qs=>{
-    tumGirdilerQS = qs; anaTazele();
-  }, dusursen("girdi"));
-  dinleyiciTumO = kokRef().collection("odemeler").onSnapshot(qs=>{
-    tumOdemelerQS = qs; anaTazele(); odemeleriAyaGoreDoldur();
-  }, dusursen("odeme"));
+  if(!kullanici||$("#ekran-uygulama").classList.contains("gizli")||document.hidden)return;
+  const uid=kullanici.uid,nesil=dinlemeNesli;
+  const gecerli=()=>nesil===dinlemeNesli&&uid===kullanici?.uid;
+  // Bir dinleyici hata verince diğerini çoğaltmadan sadece eksik olanı bağla.
+  if(!dinleyiciTumG)dinleyiciTumG=kokRef().collection("girdiler").onSnapshot(qs=>{
+    if(!gecerli())return;
+    tumGirdilerQS=qs;anaTazele();
+  },()=>{if(gecerli()){tumGirdilerQS=null;dinleyiciTumG=null;}});
+  if(!dinleyiciTumO)dinleyiciTumO=kokRef().collection("odemeler").onSnapshot(qs=>{
+    if(!gecerli())return;
+    tumOdemelerQS=qs;anaTazele();odemeleriAyaGoreDoldur();
+  },()=>{if(gecerli()){tumOdemelerQS=null;dinleyiciTumO=null;}});
 }
-/* Dışa aktarımlar (CSV/Excel/PDF) için ödeme listesini GARANTİLİ döndürür.
-   Önbellek hazırsa onu kullanır; değilse (dinleyici henüz kurulmadıysa ya da
-   düştüyse) sunucudan doğrudan çeker. Eskiden bu kontrol her çağrı yerinde
-   `if(tumOdemelerQS)` şeklindeydi ve önbellek boşsa rapor sessizce ödemesiz
-   üretiliyordu — artık bu mümkün değil. */
+/* Eksik ödeme verisi ile tutar üretme. Boş ve erişilemeyen koleksiyon farklıdır. */
 async function tumOdemeleriGetir(){
-  const liste = [];
-  if(tumOdemelerQS){ tumOdemelerQS.forEach(d=> liste.push(d.data())); return liste; }
-  /* Bu fonksiyon CSV/Excel/PDF raporlarını besliyor. Hata olursa (ağ, kota,
-     izin) rapor üretimi tamamen çöküyordu. Artık boş liste dönüyor: rapor
-     ödemesiz de olsa üretilebiliyor ve hata günlüğe düşüyor. */
-  try{
-    const qs = await kokRef().collection("odemeler").get();
-    qs.forEach(d=> liste.push(d.data()));
-  }catch(e){
-    try{ hataKaydet("tumOdemeleriGetir", e); }catch(_){}
-  }
-  return liste;
+  const qs=await tumOdemeOnbellegiHazirla();
+  const liste=[];qs.forEach(d=>liste.push(d.data()));return liste;
 }
-/* PDF üreten zincirlerin bir kısmı senkron (jsPDF çağrıları iç içe), yani içeride
-   `await` edemiyoruz. Bu yüzden PDF'i tetikleyen ASYNC giriş noktalarında, senkron
-   üretim başlamadan ÖNCE bu çağrılıp önbelleğin dolu olduğu garanti ediliyor —
-   aksi halde önbellek boşken üretilen PDF, alınan avansları hiç göstermeden çıkardı. */
 async function tumOdemeOnbellegiHazirla(){
-  if(tumOdemelerQS) return;
-  const uid=kullanici?.uid;
-  try{ const qs=await kokRef().collection("odemeler").get();if(kullanici?.uid===uid&&!tumOdemelerQS)tumOdemelerQS=qs; }catch(e){}
+  if(tumOdemelerQS)return tumOdemelerQS;
+  const uid=kullanici?.uid,nesil=dinlemeNesli;
+  const qs=await kokRef().collection("odemeler").get();
+  if(!uid||uid!==kullanici?.uid||nesil!==dinlemeNesli)throw Error("Ödeme verisi güncellendi. Tekrar dene.");
+  if(!tumOdemelerQS)tumOdemelerQS=qs;
+  return tumOdemelerQS;
 }
 function tumVeriBirak(oturumKapandi=false){
-  ++anaNesli;haftaninKayitlari.clear();$("#hafta-kazanc").open=false;
+  ++dinlemeNesli;++anaNesli;++ozetSirasi;++hesapSirasi;
+  clearTimeout(anaTazeleZ);
+  if(dinleyiciTumG){dinleyiciTumG();dinleyiciTumG=null;}
+  if(dinleyiciTumO){dinleyiciTumO();dinleyiciTumO=null;}
+  tumGirdilerQS=null;tumOdemelerQS=null;
+  // Arka planda yalnızca tüm geçmişi okuyan abonelikler bırakılır.
+  if(!oturumKapandi)return;
+  document.dispatchEvent(new Event("oturum-temizle"));
+  ++yilSirasi;yilSon=null;maaslarVeri=null;sirketOzet=null;tumIstatistik=null;
+  ayarlar=bosAyarlar();ekipOzetSon=null;borclar=[];planlar=[];notlar=[];ekipListe=[];yoklama={};beklenenler=[];
+  duzenlenenNot=duzenlenenOdeme=duzenlenenKart=duzenlenenSantiyeId=duzenlenenIsciId=null;
+  hesapAlici=null;isDetayAktif=null;zamVeri=null;window.asistanVeri=null;window.asistanSelamladi=false;
+  for(const id of ["sirket-alt","hesap-bakiye","hesap-no-yazi","hesap-alt","kur-satir","liste-sirket-hareket","liste-maaslar","ay-detay-odeme-liste","ay-detay-calisma","ay-detay-ozet-alt","liste-planlar","liste-gunler","liste-odemeler","liste-notlar","liste-masraflar","liste-borclar","liste-beklenen","asistan-mesajlar","asistan-balon","yil-icerik","isi-harita","genel-grid","ozet-grid","arama-sonuc","gun-konum-yazi","hesap-hareket-liste"]){
+    const el=document.getElementById(id);if(el)el.textContent="";
+  }
+  for(const id of ["gun-not","odeme-tutar","odeme-not","arama-kutu","asistan-soru","not-ara","odeme-ara","gun-santiye"]){
+    const el=document.getElementById(id);if(el)el.value="";
+  }
+  for(const id of ["tahmin-kart","esik-uyari","yildonumu-kart","ana-hedef-kart","hesap-islemler","asistan-panel","asistan-balon"]){
+    document.getElementById(id)?.classList.add("gizli");
+  }
+  $("#foto-buyuk img")?.removeAttribute("src");$("#gun-foto-onizle").removeAttribute("src");
+  $("#toast").classList.remove("goster");$("#toast").textContent="";
+  for(const el of document.querySelectorAll("#sirket-bakiye,#ana-haftalik-tutar,#ay-detay-kalan,.deger[data-para]")){
+    sayaciBirak(el);delete el.dataset.deger;el.textContent="—";
+  }
+  haftaninKayitlari.clear();$("#hafta-kazanc").open=false;
   pdDugumleriDegistir($("#hafta-serit"));pdDugumleriDegistir($("#hafta-dokumu"));
-  if(oturumKapandi){
+  {
     seciliKisi=null;kisiAyarlar=null;liderOnbellek=null;
     for(const id of ["kisi-odemeler","kisi-kiyas","kisiler-liste","kisi-ozet","kisi-gunler","lider-liste","ekip-izinler","ekip-ben","ekip-durum"])pdDugumleriDegistir($("#"+id));
     $("#ekip-kod").value="";$("#kisi-detay").classList.add("gizli");
   }
   $("#ana-haftalik-tutar").textContent="—";
   $("#ana-haftalik-tarih").textContent="Pazartesiden bugüne";
-  if(dinleyiciTumG){ dinleyiciTumG(); dinleyiciTumG = null; }
-  if(dinleyiciTumO){ dinleyiciTumO(); dinleyiciTumO = null; }
-  tumGirdilerQS = null; tumOdemelerQS = null;
   /* 0.1.6.2: çıkışta kişisel hesap ve yoklama önbelleği de temizlenir — aynı cihazda giren bir sonraki kullanıcı
      öncekinin bakiyesini/cevaplarını görmesin (15 sn'lik okuma aralığı eski veriyi geri döndürebilirdi). */
   hesapDurum = null; hesapSonYukleme = 0; yoklamaOnbellek = {};
@@ -7256,7 +7552,7 @@ function haftaKazanciniCiz(kayitlar,baslangic,bugun){
   if(!ayrinti.childElementCount)ayrinti.textContent=gizliMod?"Tutarlar gizli":"Bu hafta henüz kazanç yok.";
   const kisa=id=>new Date(id+"T12:00:00").toLocaleDateString("tr-TR",{day:"numeric",month:"short"});
   $("#ana-haftalik-tarih").textContent=kisa(baslangic)+" – "+kisa(bugun);
-  $("#ana-haftalik-tutar").textContent=gizliMod?"••••":para(kurus/100);
+  sayacAnim($("#ana-haftalik-tutar"),kurus/100,700,para);
   anaHaftaCiz();
 }
 
@@ -7346,7 +7642,7 @@ async function anaYukle(){
       alinan += Number(v.tutar)||0;
       { const ay7 = odemeAyi(v); if(ay7) aylikAlinan[ay7] = (aylikAlinan[ay7]||0) + (Number(v.tutar)||0); if(ay7===buAyOnEk) hareketler.push({tarih:v.tarih, tutar:Number(v.tutar)||0, tip:"-", baslik:odemeTurEtiket(v.tur)+" aldın"+(v.not?" · "+v.not:"")}); }
  }) || !gecerli())return;
-    haftaKazanciniCiz(hafta,pztId,bugunId2);
+    haftaKazanciniCiz(hafta,pztId,bugunId2);anaSelamCiz();
     sirketOzet = {hakedis, alinan};
     asistanVeri = {buAyHak, buAyGun, buAyMesai};
     hedefCiz({hakedis: buAyHak}, "ana-hedef-kart", "ana-hedef-icerik");
@@ -7384,7 +7680,7 @@ async function anaYukle(){
       new Set(Object.keys(aylikHak).concat(Object.keys(aylikAlinan))).forEach(ay8=>{
         kalanTum += Math.round(aylikHak[ay8]||0) - Math.round(aylikAlinan[ay8]||0);
       });
-      if(ayarlar.uyariEsik>0 && kalanTum >= ayarlar.uyariEsik){
+      if(!gizliMod && ayarlar.uyariEsik>0 && kalanTum >= ayarlar.uyariEsik){
         esikEl.classList.remove("gizli");
         esikEl.innerHTML = "💰 Şirkette <b>toplamda "+paraFmt(kalanTum)+"</b> biriktin (tüm aylar dahil, eşiğin: "+paraFmt(ayarlar.uyariEsik)+"). Hakedişini istemenin vakti gelmiş olabilir — \"Maaşlar\"dan hangi ayların eksik olduğuna bakabilirsin 😉";
       }else esikEl.classList.add("gizli");
@@ -7501,6 +7797,7 @@ async function anaYukle(){
 
     hareketler.sort((a,b)=> a.tarih < b.tarih ? 1 : -1);
     const ul = $("#liste-sirket-hareket");
+    hesapKartTazele(false);
     if(!hareketler.length){
       ul.innerHTML = '<div class="bos-mesaj">🏢 Henüz hareket yok. İlk gününü işleyince burada görünür.</div>';
       return;
@@ -7548,7 +7845,6 @@ async function anaYukle(){
       kalanLi.innerHTML = '<span>… '+(hareketler.length-30)+' hareket daha — tam döküm Hesap özetinde</span>';
       ul.appendChild(kalanLi);
     }
-    hesapKartTazele(false);   /* 0.1.6.2: Hesabım kartı (ağdan okuma 15 sn'de bir; hesap saf kayıttan) */
   }catch(e){ hataGoster(e); }
 }
 
@@ -7805,10 +8101,9 @@ function anaSelamCiz(){
   
   $("#selam").textContent = selamSoz + (ad ? ", "+ad : "");
   const b = new Date();
-  const islendi = !!girdiler[tarihId(b)] &&
-    b.getFullYear()===aktifYil && b.getMonth()===aktifAy ? !!girdiler[tarihId(b)] : !!girdiler[tarihId(b)];
+  const islendi=haftaninKayitlari.has(tarihId(b));
   $("#selam-alt").textContent = b.getDate()+" "+AYLAR[b.getMonth()]+" "+GUNLER[b.getDay()]+
-    (girdiler[tarihId(b)] ? " · Gün işlendi" : " · Gün kaydı bekliyor");
+    (islendi ? " · Gün işlendi" : " · Gün kaydı bekliyor");
 
   /* Ay sonu / ay başı hatırlatması */
   const kEl = $("#kapanis-uyari");
@@ -7849,15 +8144,7 @@ function anaHaftaCiz(){
       else if(v.durum==="gelmedi"){ el.classList.add("yok"); isaret = "✕"; }
     }
     el.innerHTML = '<span class="ga">'+GUNLER_KISA[i]+'</span><span class="gn">'+d.getDate()+'</span><span class="isaret">'+isaret+'</span>';
-    el.addEventListener("click", async ()=>{
-      /* Hafta şeridi ay sınırını aşabiliyor (örn. 1 Eylül Pazartesi ise
-         şeritte 30 Ağustos da görünür). Başka aya tıklanınca veri
-         gelmeden modal açılıyordu ve kayıt BOŞ görünüyordu (0.1.0.4). */
-      if(d.getFullYear()!==aktifYil || d.getMonth()!==aktifAy){
-        await ayaGecVeBekle(d.getFullYear(), d.getMonth());
-      }
-      modalAc(id);
-    });
+    el.addEventListener("click",()=>modalAc(id));
     kap.appendChild(el);
   }
 }
@@ -8083,6 +8370,20 @@ const taslakAlanlari=["gun-not","gun-santiye","gun-santiye-sec","gun-saat","gun-
   "gun-mesai-saatlik","gun-gece-mesai","gun-parca-miktar","gun-bas-saat","gun-bit-saat"];
 let gunFormu=null;
 const bekleyenGunler=new Set();
+function gunDugmeleriniYenile(form){
+  if(!form || form!==gunFormu)return;
+  const yaziliyor=bekleyenGunler.has(form.key),hazirlaniyor=!!(form.fotoBekle || form.konumBekle);
+  const kaydet=$("#btn-gun-kaydet");
+  kaydet.disabled=$("#btn-gun-sil").disabled=yaziliyor||hazirlaniyor;
+  kaydet.textContent=yaziliyor?"İşleniyor…":hazirlaniyor?"Ekler hazırlanıyor…":"Kaydet";
+  $("#btn-konum").disabled=yaziliyor || !!form.konumBekle;
+  $("#btn-foto-ekle").disabled=$("#btn-foto-sil").disabled=yaziliyor;
+  $("#gun-modal").setAttribute("aria-busy",String(yaziliyor||hazirlaniyor));
+}
+function gunFormuEtkin(form){
+  return !!form && form===gunFormu && form.uid===kullanici?.uid &&
+    $("#gun-modal").classList.contains("acik") && !$("#ekran-uygulama").classList.contains("gizli");
+}
 function gunFormDegerleri(){
   const deger={durum:modalDurum};
   taslakAlanlari.forEach(id=>{deger[id]=document.getElementById(id).value;});
@@ -8109,8 +8410,8 @@ function taslakAlanYaz(deger){
 }
 function taslakAnahtari(id){return "puantaj:gun-taslak:1:"+kullanici.uid+":"+id;}
 function taslakBaslat(id){
-  const form=gunFormu={uid:kullanici.uid,key:taslakAnahtari(id),base:gunFormDegerleri(),raw:null,pending:null};
-  $("#btn-gun-sil").disabled=$("#btn-gun-kaydet").disabled=bekleyenGunler.has(form.key);
+  const form=gunFormu={uid:kullanici.uid,key:taslakAnahtari(id),ilkKayit:girdiler[id] ? {...girdiler[id]} : null,base:gunFormDegerleri(),raw:null,pending:null};
+  gunDugmeleriniYenile(form);
   taslakBilgisi("");
   if(ayKilitli(id))return;
   try{
@@ -8177,7 +8478,7 @@ async function raporDonemiGoster(secim){
   durum.textContent="Rapor hazırlanıyor…";pencere.setAttribute("aria-busy","true");
   try{
     if(aylikGirdiKimligi!==oturum.key || aylikMasrafKimligi!==oturum.key){
-      oturum.ayBekliyor=true;throw Error("Ayın kayıtları yükleniyor.");
+      oturum.ayBekliyor=true;throw Error(ayOkumaHatasi?"Ayın kayıtları okunamadı. Yeniden deneyebilirsin.":"Ayın kayıtları yükleniyor.");
     }
     oturum.ayBekliyor=false;
     if(!oturum.veriler){
@@ -8461,88 +8762,151 @@ function odemeListesiCiz(){
     });
     li.querySelector(".orta").addEventListener("click", ()=>{
       if(ayKilitli(odemeAyi(o)+"-15")){ toast("Bu ay kilitli 🔒 Hesap özetinden açabilirsin"); return; }
-      duzenlenenOdeme = o;
-      $("#odeme-tarih").value = o.tarih;
-      const aaSel = $("#odeme-ait-ay");
-      if(aaSel){
-        const gercekAy = odemeAyi(o);
-        if(![...aaSel.options].some(op=>op.value===gercekAy)){
-          const [yy,aa2] = gercekAy.split("-").map(Number);
-          const op2 = document.createElement("option");
-          op2.value = gercekAy; op2.textContent = AYLAR[aa2-1]+" "+yy;
-          aaSel.appendChild(op2);
-        }
-        aaSel.value = gercekAy;
-      }
-      $("#odeme-tutar").value = o.tutar;
-      $("#odeme-tur").value = o.tur||"diger";
-      $("#odeme-not").value = o.not||"";
-      $("#btn-odeme-ekle").textContent = "✏️ Güncelle";
-      $("#btn-odeme-vazgec").classList.remove("gizli");
-      window.scrollTo({top:0, behavior:"smooth"});
-      toast("Düzenleme modu: bilgileri değiştir, Güncelle'ye bas");
+      odemeDuzenle(o);
     });
     li.querySelector('[aria-label="Sil"]').addEventListener("click", async ()=>{
       if(ayKilitli(odemeAyi(o)+"-15")){ toast("Bu ay kilitli 🔒 Hesap özetinden açabilirsin"); return; }
-      const kopya = {...o}; delete kopya.id;
-      /* Dekontu silmeden ÖNCE belleğe al ki "GERİ AL" onu da geri getirebilsin */
-      let dekontYedek = null;
-      let dekontOkunamadi = false;
-      if(o.dekontlu){
-        try{
-          const dd = await kokRef().collection("dekontlar").doc(o.id).get();
-          if(dd.exists) dekontYedek = dd.data();
-        }catch(e){
-          /* Fiş ile aynı kritik hata: yedek alınamazsa dekont silinmemeli,
-             yoksa "GERİ AL" onu geri getiremiyor ve dekont kalıcı kayboluyor. */
-          dekontOkunamadi = true;
-          try{ hataKaydet("dekontYedek", e); }catch(_){}
-        }
-        if(dekontOkunamadi){
-          toast("⚠️ Dekont okunamadı — ödeme silinmedi. İnternetini kontrol et.");
-          return;
-        }
-        kokRef().collection("dekontlar").doc(o.id).delete().catch(()=>{});
-      }
-      try{
-        await kokRef().collection("odemeler").doc(o.id).delete();
-        toastGeriAlVeri("Ödeme silindi", "odemeler", o.id, kopya,
-                        dekontYedek ? {koleksiyon:"dekontlar", veri:dekontYedek} : null);
-      }catch(e){ hataGoster(e); }
+      await ekliKayitSil("odemeler",o,"dekontlar","Ödeme silindi");
     });
     ul.appendChild(li);
   });
 }
 
-/* Koleksiyon kaydı için geri al */
-/* mesaj/koleksiyon/id/veri: geri alınacak ANA kayıt.
-   ek (isteğe bağlı): {koleksiyon, veri} — o kayda bağlı fotoğraf/belge (fiş, dekont).
-   DÜZELTME: eskiden bu fonksiyon sadece ana kaydı geri getiriyordu. Oysa masraf/ödeme
-   silinirken bağlı fotoğraf da siliniyordu ve geri alma onu kurtarmıyordu — kullanıcı
-   "GERİ AL"a bastığında kayıt geri geliyor, `fisli:true` bayrağı da geri geliyor, ama
-   fotoğrafın kendisi çoktan yok olduğu için 🧾 düğmesi "Fiş fotoğrafı bulunamadı"
-   diyordu. Fotoğraf kalıcı olarak kaybedilmiş oluyordu. Artık fotoğraf silinmeden
-   önce belleğe alınıp geri almada birlikte yazılıyor. */
-function toastGeriAlVeri(mesaj, koleksiyon, id, veri, ek){
-  const t = $("#toast");
-  t.innerHTML = "";
-  t.appendChild(document.createTextNode(mesaj + " "));
-  const b = document.createElement("button");
-  b.textContent = "GERİ AL";
-  b.style.cssText = "margin-left:10px;color:var(--sari);font-weight:800;font-size:14px";
-  b.addEventListener("click", async ()=>{
+/* Fiş ve dekont ana kaydın parçasıdır. Referanslar işlem başında
+   sabitlenir. Çıkıştan sonra eski hesaba ait geri alma çalışmaz. */
+let maliOturum=0;
+let dekontEki,masrafEki;
+function odemeDuzenle(o){
+  if(!dekontEki||dekontEki.yaziyor)return;
+  dekontEki.temizle();
+  duzenlenenOdeme = o;
+  $("#odeme-tarih").value = o.tarih;
+  const aaSel = $("#odeme-ait-ay");
+  if(aaSel){
+    const gercekAy = odemeAyi(o);
+    if(![...aaSel.options].some(op=>op.value===gercekAy)){
+      const [yy,aa2] = gercekAy.split("-").map(Number);
+      const op2 = document.createElement("option");
+      op2.value = gercekAy; op2.textContent = AYLAR[aa2-1]+" "+yy;
+      aaSel.appendChild(op2);
+    }
+    aaSel.value = gercekAy;
+  }
+  $("#odeme-tutar").value = o.tutar;
+  $("#odeme-tur").value = o.tur||"diger";
+  $("#odeme-not").value = o.not||"";
+  $("#btn-odeme-ekle").textContent = "✏️ Güncelle";
+  $("#btn-odeme-vazgec").classList.remove("gizli");
+  window.scrollTo({top:0, behavior:hareketTercihi.matches?"auto":"smooth"});
+  toast("Düzenleme modu: bilgileri değiştir, Güncelle'ye bas");
+}
+function maliEkKur(fis){
+  const ad=fis?"masraf":"dekont",kaydet=$(fis?"#btn-masraf-ekle":"#btn-odeme-ekle");
+  const sec=$("#"+ad+"-foto-sec"),btn=$("#btn-"+ad+"-foto");
+  const resim=$(fis?"#masraf-foto-onizle":"#dekont-onizle");
+  const alanlar=fis?"#masraf-tarih,#masraf-tutar,#masraf-aciklama,#masraf-kategori-cipler button":
+    "#odeme-tarih,#odeme-tutar,#odeme-not,#odeme-ait-ay,#odeme-tur,#btn-odeme-vazgec";
+  const ek={foto:null,sira:0,yaziyor:false,temizle,kilitle};
+  function kilitle(durum){
+    ek.yaziyor=durum;
+    kaydet.disabled=btn.disabled=sec.disabled=durum;
+    document.querySelectorAll(alanlar).forEach(e=>e.disabled=durum);
+  }
+  function temizle(){
+    ek.sira++;ek.foto=null;sec.value="";
+    resim.removeAttribute("src");resim.classList.add("gizli");
+    if(!ek.yaziyor)kaydet.disabled=false;
+    if(fis){
+      $("#btn-masraf-ocr").classList.add("gizli");$("#btn-masraf-ocr").disabled=false;
+      $("#masraf-ocr-oneriler").textContent=$("#masraf-ocr-durum").textContent="";
+    }
+  }
+  document.addEventListener("oturum-temizle",()=>{kilitle(false);temizle();});
+  btn.addEventListener("click",()=>sec.click());
+  sec.addEventListener("change",async()=>{
+    const dosya=sec.files?.[0];sec.value="";
+    if(!dosya||ek.yaziyor)return;
+    temizle();
+    const sira=ek.sira;
+    kaydet.disabled=true;toast(fis?"Fiş hazırlanıyor…":"Dekont hazırlanıyor…");
     try{
-      await kokRef().collection(koleksiyon).doc(id).set(veri);
-      if(ek && ek.koleksiyon && ek.veri!=null){
-        try{ await kokRef().collection(ek.koleksiyon).doc(id).set(ek.veri); }catch(e){}
-      }
-      toast("Geri alındı ↩️");
-    }catch(e){ hataGoster(e); }
+      const foto=await zamanAsimli(fotoSikistir(dosya),30000);
+      if(sira!==ek.sira)return;
+      if(!foto)throw Error();
+      ek.foto=foto;resim.src=foto;resim.classList.remove("gizli");
+      if(fis)$("#btn-masraf-ocr").classList.remove("gizli");
+      toast(fis?"Fiş hazır":"Dekont hazır");
+    }catch{
+      if(sira===ek.sira)toast("Fotoğraf hazırlanamadı. Lütfen yeniden seç.");
+    }finally{if(sira===ek.sira)kaydet.disabled=false;}
   });
-  t.appendChild(b);
-  t.classList.add("goster");
-  clearTimeout(toastZaman);
-  toastZaman = setTimeout(()=> t.classList.remove("goster"), 5500);
+  return ek;
+}
+const maliBekleyen=new Set();
+document.addEventListener("oturum-temizle",()=>{++maliOturum;});
+function maliIslemAcik(uid,nesil){
+  return !!uid && uid===kullanici?.uid && maliOturum===nesil &&
+    !$("#ekran-uygulama").classList.contains("gizli") && !$("#pin-ekran").classList.contains("acik");
+}
+function maliKaydiDogrula(snap,ilk,etkin){
+  if(!etkin() || !snap.exists || gunBelgeImzasi(snap.data())!==gunBelgeImzasi(ilk))
+    throw Error("mali-cakisma");
+}
+function maliIslemHatasi(e){
+  if(e?.message==="mali-cakisma")toast("Kayıt değişti. Güncel listeyi kontrol et.");
+  else if(e?.code==="unavailable"||navigator.onLine===false)toast("İşlem tamamlanamadı. İnternet bağlantını kontrol et.");
+  else hataGoster(e,"mali-islem");
+}
+async function maliKayitYaz(ana,veri,ek,foto,id){
+  const kok=kokRef(),ref=id?kok.collection(ana).doc(id):kok.collection(ana).doc();
+  if(!foto)return id?ref.update(veri):ref.set(veri);
+  const yaz=db.batch();
+  if(id)yaz.update(ref,veri);else yaz.set(ref,veri);
+  yaz.set(kok.collection(ek).doc(ref.id),{veri:foto});
+  await yaz.commit();
+}
+async function ekliKayitSil(ana,ilk,ek,mesaj){
+  const uid=kullanici?.uid,nesil=maliOturum,anahtar=nesil+"/"+ana+"/"+ilk.id;
+  const etkin=()=>maliIslemAcik(uid,nesil);
+  if(!etkin()||maliBekleyen.has(anahtar))return;
+  maliBekleyen.add(anahtar);
+  try{
+    const kok=kokRef(),ref=kok.collection(ana).doc(ilk.id);
+    const bag=ek?kok.collection(ek).doc(ilk.id):null;
+    const kilit=()=>ana==="odemeler"&&ayKilitli(odemeAyi(ilk)+"-15");
+    const yedek=await db.runTransaction(async tx=>{
+      const kayit=await tx.get(ref);
+      const belge=bag?await tx.get(bag):null;
+      maliKaydiDogrula(kayit,ilk,etkin);
+      if(kilit())throw Error("mali-cakisma");
+      tx.delete(ref);
+      if(belge?.exists)tx.delete(bag);
+      return {veri:kayit.data(),foto:belge?.exists?belge.data():null};
+    });
+    if(!etkin())return;
+    const t=$("#toast"),b=document.createElement("button");
+    b.textContent="GERİ AL";
+    b.style.cssText="margin-left:10px;color:var(--sari);font-weight:800;font-size:14px";
+    b.addEventListener("click",async()=>{
+      if(!etkin()||b.disabled||!t.contains(b)||!t.classList.contains("goster"))return;
+      b.disabled=true;
+      try{
+        await db.runTransaction(async tx=>{
+          const kayit=await tx.get(ref);
+          const belge=bag?await tx.get(bag):null;
+          if(kayit.exists||belge?.exists||!etkin()||kilit())throw Error("mali-cakisma");
+          tx.set(ref,yedek.veri);
+          if(yedek.foto)tx.set(bag,yedek.foto);
+        });
+        if(etkin() && t.contains(b))toast("Geri alındı ↩");
+      }catch(e){if(etkin())maliIslemHatasi(e);}
+    });
+    pdDugumleriDegistir(t,document.createTextNode(mesaj+" "),b);
+    t.classList.add("goster");
+    clearTimeout(toastZaman);
+    toastZaman=setTimeout(()=>{if(t.contains(b)){t.classList.remove("goster");t.textContent="";}},5500);
+  }catch(e){if(etkin())maliIslemHatasi(e);}
+  finally{maliBekleyen.delete(anahtar);}
 }
 
 /* AY TOPLAMI (0.1.3.6 — yeniden yazıldı)
@@ -8686,6 +9050,7 @@ function modalKazancGuncelle(){
 function ozetCiz(){
   const t = hesapla();
   const seri = seriHesapla();
+  const eskiKutular=kutuDegerleri("#ozet-grid",raporDonemKimligi());
   $("#ozet-grid").innerHTML =
     kut("Tam yevmiye", t.tam + " gün", "tam-r") +
     kut("Yarım yevmiye", t.yarim + " gün", "") +
@@ -8713,7 +9078,7 @@ function ozetCiz(){
   function kut(et,deger,cls,para){
     return '<div class="ozet-kut '+cls+'"><div class="et">'+et+'</div><div class="deger"'+(para!=null ? ' data-para="'+para+'"' : '')+'>'+deger+'</div></div>';
   }
-  paraKutulariCanlandir("#ozet-grid");
+  paraKutulariCanlandir("#ozet-grid",eskiKutular);
   hedefCiz(t);
   kilitYenile();
   /* Ödeme türü dağılımı */
@@ -8751,7 +9116,7 @@ function ozetCiz(){
 function hedefCiz(t, kartId, icerikId){
   const kart = $("#"+(kartId||"hedef-kart"));
   if(!kart) return;
-  if(!(ayarlar.hedef>0)){ kart.classList.add("gizli"); return; }
+  if(gizliMod || !(ayarlar.hedef>0)){kart.classList.add("gizli");return;}
   kart.classList.remove("gizli");
   const yuzde = Math.min(100, Math.round(t.hakedis/ayarlar.hedef*100));
   const kaldi = ayarlar.hedef - t.hakedis;
@@ -8775,7 +9140,9 @@ let aktifAyDetay = null;
 function maaslarListCiz(){
   const ul = $("#liste-maaslar"); if(!ul) return;
   const gSnap = tumGirdilerQS, oSnap = tumOdemelerQS;
-  if(!gSnap || !oSnap){ ul.innerHTML = '<div class="bos-mesaj">Yükleniyor...</div>'; return; }
+  if(!gSnap || !oSnap){
+    tumVeriDinle();ul.innerHTML='<div class="bos-mesaj">Yükleniyor...</div>';return;
+  }
   const aylar = {};
   gSnap.forEach(doc=>{
     const v = {...doc.data(),id:doc.id}, ay = doc.id.slice(0,7);
@@ -8791,10 +9158,13 @@ function maaslarListCiz(){
     if(!ay) return;
     if(!aylar[ay]) aylar[ay] = {hak:0, alinan:0, gun:0, mesai:0, odemeler:[], gunler:[]};
     aylar[ay].alinan += Number(v.tutar)||0;
-    aylar[ay].odemeler.push({id:doc.id, ...v});
+    aylar[ay].odemeler.push({...v,id:doc.id});
   });
   const anahtarlar = Object.keys(aylar).sort().reverse();
   maaslarVeri = aylar;
+  if(aktifAyDetay && $("#ay-detay-modal").classList.contains("acik")){
+    if(aylar[aktifAyDetay])ayDetayAc(aktifAyDetay,true);else ayDetayKapat();
+  }
   if(!anahtarlar.length){ ul.innerHTML = '<div class="bos-mesaj">Henüz hiç kayıt yok — bir gün işleyince burada birikmeye başlar.</div>'; return; }
   ul.innerHTML = "";
   anahtarlar.forEach(ay=>{
@@ -8829,14 +9199,14 @@ function gunFarkiYaz(tarihStr){
     return ay+" ay önce";
   }catch(e){ return ""; }
 }
-function ayDetayAc(ay){
+function ayDetayAc(ay,tazele=false){
   const a = (maaslarVeri||{})[ay]; if(!a) return;
   aktifAyDetay = ay;
   const [yy,aa] = ay.split("-").map(Number);
   const kalan = a.hak - a.alinan;
   const tamMi = kalan <= 50;
   $("#ay-detay-ay-adi").textContent = AYLAR[aa-1]+" "+yy;
-  $("#ay-detay-kalan").textContent = paraFmt(Math.max(0,kalan));
+  sayacAnim($("#ay-detay-kalan"),Math.max(0,kalan),900,paraFmt,!tazele);
   const durumEl = $("#ay-detay-durum");
   durumEl.textContent = tamMi ? "✓ Tamamlandı" : "Eksik";
   durumEl.style.background = tamMi ? "var(--tam)" : "var(--sari)";
@@ -8905,142 +9275,79 @@ function ayDetayAc(ay){
       if(ayKilitli(odemeAyi(o)+"-15")){ toast("Bu ay kilitli 🔒 Hesap özetinden açabilirsin"); return; }
       ayDetayKapat();
       document.querySelector('[data-goruntu="odemeler"]').click();
-      setTimeout(()=>{
-        duzenlenenOdeme = o;
-        $("#odeme-tarih").value = o.tarih;
-        const aaSel = $("#odeme-ait-ay");
-        if(aaSel){
-          const gercekAy = odemeAyi(o);
-          if(![...aaSel.options].some(op=>op.value===gercekAy)){
-            const [yy,aa2] = gercekAy.split("-").map(Number);
-            const op2 = document.createElement("option");
-            op2.value = gercekAy; op2.textContent = AYLAR[aa2-1]+" "+yy;
-            aaSel.appendChild(op2);
-          }
-          aaSel.value = gercekAy;
-        }
-        $("#odeme-tutar").value = o.tutar;
-        $("#odeme-tur").value = o.tur||"diger";
-        $("#odeme-not").value = o.not||"";
-        $("#btn-odeme-ekle").textContent = "✏️ Güncelle";
-        $("#btn-odeme-vazgec").classList.remove("gizli");
-        toast("Düzenleme modu: bilgileri değiştir, Güncelle'ye bas");
-      }, 250);
+      odemeDuzenle(o);
     });
     li.querySelector('[aria-label="Sil"]').addEventListener("click", async ()=>{
       if(ayKilitli(odemeAyi(o)+"-15")){ toast("Bu ay kilitli 🔒 Hesap özetinden açabilirsin"); return; }
       if(!confirm("Bu ödeme kaydı silinsin mi?")) return;
-      const kopya = {...o}; delete kopya.id;
-      let dekontYedek2 = null;
-      if(o.dekontlu){
-        try{
-          const dd2 = await kokRef().collection("dekontlar").doc(o.id).get();
-          if(dd2.exists) dekontYedek2 = dd2.data();
-        }catch(e){}
-        kokRef().collection("dekontlar").doc(o.id).delete().catch(()=>{});
-      }
-      try{
-        await kokRef().collection("odemeler").doc(o.id).delete();
-        toastGeriAlVeri("Ödeme silindi", "odemeler", o.id, kopya,
-                        dekontYedek2 ? {koleksiyon:"dekontlar", veri:dekontYedek2} : null);
-        ayDetayKapat();
-        setTimeout(()=> maaslarListCiz(), 400);
-      }catch(err){ hataGoster(err, "ay-detay-odeme-sil"); }
+      await ekliKayitSil("odemeler",o,"dekontlar","Ödeme silindi");
     });
     liste.appendChild(li);
   });
   $("#modal-perde").classList.add("acik");
   $("#ay-detay-modal").classList.add("acik");
 }
-/* AY DETAYI PAYLAŞIMI (0.1.0.3)
-   Maaşlar ekranında hiç paylaşım yoktu. Puantaj ekranındaki `raporPaylas()`
-   ve `pdfPaylas()` üreticileri hazır ama ikisi de `aktifAy` / `aktifYil`
-   genel değişkenlerine bakıyor — yani "şu an görüntülenen ay"ı raporluyor.
-   Maaşlar listesinden başka bir ay paylaşılacağı için bu değerler geçici
-   olarak değiştirilip işlem bitince GERİ KONUYOR.
-
-   Neden ikinci bir rapor yazılmadı: tek kaynak kalsın. İki ayrı üretici
-   olsaydı biri güncellenip diğeri unutulabilirdi (bu projede daha önce
-   yaşandı — aynı düzeltmenin bazı çıktılarda atlanması).
-
-   `girdiler` de o aya ait olmalı; ay değişince yeniden yükleniyor. */
-/* Bir aya geç ve VERİSİ GELENE KADAR BEKLE (0.1.0.4)
-   `ayiYukle()` bir dinleyici kuruyor; veri sonradan geliyor. Ay
-   değiştirip hemen bir gün açmaya çalışan kod, henüz boş olan
-   `girdiler` önbelleğini okuyup kaydı YOK sanıyordu.
-   Somut sonuç: aramadan başka bir aydaki güne tıklayınca gün modalı
-   boş açılıyordu; kullanıcı kaydını göremiyor, üstüne yazabiliyordu.
-   Bu yardımcı önce tek seferlik sorguyla veriyi getirip önbelleğe
-   koyuyor, sonra dinleyiciyi kuruyor. */
-async function ayaGecVeBekle(yil, ay){
-  aktifYil = yil; aktifAy = ay;
+/* Son seçimin verisi okunana kadar mevcut takvim kullanılabilir kalır. */
+async function ayaGecVeBekle(yil,ay){
+  const sira=++aySecimSirasi, uid=kullanici?.uid;
+  const gecerli=()=>sira===aySecimSirasi && uid && kullanici?.uid===uid && !$("#ekran-uygulama").classList.contains("gizli");
+  if(!gecerli())return false;
+  const hedef=yil+"-"+pad(ay+1), anahtar=uid+"/"+hedef;
+  if(raporDonemKimligi()===anahtar && aylikGirdiKimligi===anahtar)return true;
   try{
-    const bas = yil + "-" + pad(ay+1) + "-01";
-    const son = yil + "-" + pad(ay+1) + "-31";
-    const qs = await kokRef().collection("girdiler")
-      .where(firebase.firestore.FieldPath.documentId(), ">=", bas)
-      .where(firebase.firestore.FieldPath.documentId(), "<=", son)
-      .get();
-    const gecici = {};
-    qs.forEach(doc=> gecici[doc.id] = {...doc.data(),id:doc.id});
-    girdiler = gecici;
-  }catch(e){ /* sorgu başarısızsa dinleyici yine de kurulacak */ }
-  ayiYukle();   /* canlı dinleyiciyi de kur */
-}
-
-async function ayDetayPaylas(tur){
-  const raporUid=kullanici?.uid;
-  if(!aktifAyDetay){ toast("Önce bir ay seç"); return; }
-  const [yy, aa] = aktifAyDetay.split("-").map(Number);
-  const eskiYil = aktifYil, eskiAy = aktifAy, eskiGirdiler = girdiler;
-  const ayDegisti = (yy !== aktifYil || (aa-1) !== aktifAy);
-  let kaynak = null;
-  try{
-    /* 0.1.5.7 — KÖK NEDEN DÜZELTMESİ ("PDF'e alınan avanslar yazmıyor"):
-       Eskiden burada yalnızca aktifAy/aktifYil ve `girdiler` değiştiriliyordu. `odemeler` ve
-       `masraflar` ESKİ ayda kalıyordu; rapor, seçilen ayın değil önceki ekranın ayının
-       ödemelerini (çoğu zaman hiç ödemeyi) yazıyordu → avanslar eksik, ALINAN/KALAN yanlış.
-       Artık seçilen ayın ödemeleri FIFO kuralına (kaydın aitAy alanı → odemeAyi) göre
-       getirilir ve `raporKaynagi` ile raporlara verilir. TÜM okumalar durumu değiştirmeden ÖNCE
-       tamamlanır; biri başarısız olursa hata gösterilir ve avanssız belge ÜRETİLMEZ. */
-    let gecici = girdiler;
-    if(ayDegisti){
-      /* `ayiYukle()` KULLANILMIYOR: o bir dinleyici kuruyor ve veri
-         sonradan geliyor — beklemeden rapor üretilirse BOŞ çıkardı.
-         Burada tek seferlik doğrudan sorgu yapılıp sonuç bekleniyor. */
-      toast("Hazırlanıyor...");
-      const bas = yy + "-" + pad(aa) + "-01";
-      const son = yy + "-" + pad(aa) + "-31";
-      const qs = await kokRef().collection("girdiler")
-        .where(firebase.firestore.FieldPath.documentId(), ">=", bas)
-        .where(firebase.firestore.FieldPath.documentId(), "<=", son)
-        .get();
-      gecici = {};
-      qs.forEach(doc=> gecici[doc.id] = {...doc.data(),id:doc.id});
+    const alan=firebase.firestore.FieldPath.documentId();
+    const qs=await kokRef().collection("girdiler").where(alan,">=",hedef+"-01")
+      .where(alan,"<=",hedef+"-"+pad(new Date(yil,ay+1,0).getDate())).get();
+    if(!gecerli())return false;
+    if(raporDonemKimligi()!==anahtar || aylikGirdiKimligi!==anahtar){
+      const kayitlar={};
+      qs.forEach(d=>kayitlar[d.id]={...d.data(),id:d.id});
+      aktifYil=yil;aktifAy=ay;ayiYukle(kayitlar);
     }
-    const odemeListesi = await ayOdemeleriniKesinGetir(yy + "-" + pad(aa));
-    const masrafListesi = ayDegisti ? await ayMasraflariniKesinGetir(yy, aa) : masraflar;
-    kaynak = {odemeler: odemeListesi, masraflar: masrafListesi};
-    if(ayDegisti){ aktifYil = yy; aktifAy = aa-1; girdiler = gecici; }
-    raporKaynagi = kaynak;
-    const aySonu = new Date(aktifYil, aktifAy+1, 0).getDate();
-    if(!raporUid || kullanici?.uid!==raporUid || $("#ekran-uygulama").classList.contains("gizli"))return;
-    if(tur === "pdf") await pdfPaylas(1, aySonu);
-    else              await raporPaylas(1, aySonu);
+    return true;
   }catch(e){
-    hataGoster(e, "ayDetayPaylas");
-  }finally{
-    /* Kullanıcının baktığı ay ve verisi her durumda geri konuyor —
-       hata çıksa bile ekran bozulmasın. */
-    if(kaynak && raporKaynagi === kaynak) raporKaynagi = null;
-    if(ayDegisti){
-      aktifYil = eskiYil; aktifAy = eskiAy; girdiler = eskiGirdiler;
-      try{ hepsiniCiz(); }catch(e){}
-    }
+    if(gecerli()){hataKaydet("Gün kayıtlarını açma",e);toast("Gün kayıtları okunamadı. Bağlantını kontrol edip yeniden dokun.");}
+    return false;
   }
 }
 
+async function ayDetayPaylas(tur){
+  const donem=aktifAyDetay, uid=kullanici?.uid;
+  if(!donem || !uid){toast("Önce bir ay seç");return;}
+  const istek=++raporPaylasimSirasi;
+  const gecerli=()=>istek===raporPaylasimSirasi && kullanici?.uid===uid && aktifAyDetay===donem && !$("#ekran-uygulama").classList.contains("gizli");
+  const [yil,ay]=donem.split("-").map(Number), ay0=ay-1;
+  const son=new Date(yil,ay,0).getDate();
+  try{
+    const alan=firebase.firestore.FieldPath.documentId();
+    const [gunler,odemeler,masraflar]=await Promise.all([
+      kokRef().collection("girdiler").where(alan,">=",donem+"-01").where(alan,"<=",donem+"-"+pad(son)).get(),
+      ayOdemeleriniKesinGetir(donem),ayMasraflariniKesinGetir(yil,ay),
+      ...(tur==="pdf"?[pdfFontlariYukle(),yoklamaCevaplariniYukle(yil,ay0)]:[])
+    ]);
+    if(!gecerli())return;
+    const secilenGirdiler={};
+    gunler.forEach(d=>secilenGirdiler[d.id]={...d.data(),id:d.id});
+    let blob,html,metin;
+    // Ortak hesap ve rapor biçimini kullan. Bu blok eşzamanlıdır.
+    const oncekiYil=aktifYil, oncekiAy=aktifAy, oncekiGirdiler=girdiler, oncekiKaynak=raporKaynagi;
+    try{
+      aktifYil=yil;aktifAy=ay0;girdiler=secilenGirdiler;raporKaynagi={odemeler,masraflar};
+      if(tur==="pdf"){
+        blob=pdfBlobOlustur(1,son);
+        if(!blob)html=raporIcerikUret(1,son);
+      }else metin=raporMetniOlustur(1,son);
+    }finally{
+      aktifYil=oncekiYil;aktifAy=oncekiAy;girdiler=oncekiGirdiler;raporKaynagi=oncekiKaynak;
+    }
+    if(tur!=="pdf"){await raporMetniniPaylas(metin);return;}
+    if(!blob)blob=await pdfResimBlobOlustur(html);
+    if(gecerli())await pdfDosyaPaylas(blob,"Puantaj-"+AYLAR[ay0]+"-"+yil+".pdf");
+  }catch(e){if(gecerli())hataGoster(e,"ayDetayPaylas");}
+}
+
 function ayDetayKapat(){
+  sayaciBirak($("#ay-detay-kalan"));aktifAyDetay=null;
   $("#modal-perde").classList.remove("acik");
   $("#ay-detay-modal").classList.remove("acik");
 }
@@ -9064,6 +9371,7 @@ function dosyaIndir(ad, icerik, tip){
 
 /* ---------- Özet detayı: grafik + tüm zamanlar ---------- */
 async function ozetDetayYukle(){
+  const sira=++ozetSirasi,donem=raporDonemKimligi();
   try{
     tumVeriDinle();
     let gSnap = tumGirdilerQS, oSnap = tumOdemelerQS;
@@ -9075,6 +9383,7 @@ async function ozetDetayYukle(){
       gSnap = tumGirdilerQS || r[0];
       oSnap = tumOdemelerQS || r[1];
     }
+    if(sira!==ozetSirasi || donem!==raporDonemKimligi())return;
     /* Tüm zamanlar */
     let gun=0, mesai=0, alinan=0, hakedis=0;
     const ayHak = {}; // "2026-07" -> hakediş
@@ -9106,13 +9415,14 @@ async function ozetDetayYukle(){
       const k = odemeAyi(v);
       if(k.length===7) ayAlinan[k] = (ayAlinan[k]||0) + t;
     });
+    const eskiGenel=kutuDegerleri("#genel-grid",kullanici.uid);
     $("#genel-grid").innerHTML =
       '<div class="ozet-kut tam-r"><div class="et">Toplam gün</div><div class="deger">'+gun+'</div></div>'+
       '<div class="ozet-kut mesai-r"><div class="et">Toplam mesai</div><div class="deger">'+mesai+' saat</div></div>'+
       '<div class="ozet-kut"><div class="et">Toplam hakediş</div><div class="deger" data-para="'+hakedis+'">'+paraFmt(hakedis)+'</div></div>'+
       '<div class="ozet-kut"><div class="et">Toplam alınan</div><div class="deger" data-para="'+alinan+'">'+paraFmt(alinan)+'</div></div>'+
       '<div class="ozet-kut '+(hakedis-alinan>=0?'vurgu':'eksi')+'" style="grid-column:1/-1"><div class="et">Genel kalan alacağım</div><div class="deger" data-para="'+(hakedis-alinan)+'">'+paraFmt(hakedis-alinan)+'</div></div>';
-    paraKutulariCanlandir("#genel-grid");
+    paraKutulariCanlandir("#genel-grid",eskiGenel);
 
     /* 📈 Zam geçmişi: günlere mühürlenen yevmiyelerden çıkarılır */
     const zamEl = $("#zam-gecmisi");
@@ -9210,7 +9520,18 @@ async function ozetDetayYukle(){
 }
 
 /* ---------- CSV dışa aktarma ---------- */
+function yillikAktarimGecerli(uid,yil,nesil){
+  if(!uid || uid!==kullanici?.uid || nesil!==dinlemeNesli || $("#ekran-uygulama").classList.contains("gizli"))return false;
+  if(yil===aktifYil)return true;
+  toast("Yıl değişti. Seçtiğin yıl için raporu yeniden hazırla.");return false;
+}
+function csvHucre(v){
+  let metin=v==null?"":String(v);
+  if(typeof v==="string" && /^[\s\u0000-\u001f]*[=+@-]/.test(metin))metin="'"+metin;
+  return '"'+metin.replace(/"/g,'""')+'"';
+}
 async function csvIndir(){
+  const uid=kullanici?.uid,yil=aktifYil,nesil=dinlemeNesli;
   toast("CSV hazırlanıyor...");
   try{
     const bas = aktifYil+"-01-01", son = aktifYil+"-12-31";
@@ -9227,9 +9548,10 @@ async function csvIndir(){
        de bazı durumlarda hiçbir yılın dışa aktarımında görünmeyebiliyordu.
        tumOdemelerQS (tüm zamanların önbelleği) odemeAyi()'ye göre süzülüyor. */
     /* GARANTİLİ: önbellek boşsa sunucudan çekilir — rapor asla sessizce ödemesiz çıkmaz */
-    const tumOdemeListesi = await tumOdemeleriGetir();
+    if(!yillikAktarimGecerli(uid,yil,nesil))return;
+    const tumOdemeListesi=await tumOdemeleriGetir();
+    if(!yillikAktarimGecerli(uid,yil,nesil))return;
     const oListe = tumOdemeListesi.filter(o=> odemeAyi(o).slice(0,4)===String(aktifYil));
-    const tirnak = s => '"' + String(s==null?"":s).replace(/"/g,'""') + '"';
     let csv = "\uFEFFTarih;Tur;Durum/Aciklama;Mesai Saat;Tutar TL;Santiye;Not\n";
     const satirlar = [];
     gSnap.forEach(doc=>{
@@ -9246,7 +9568,7 @@ async function csvIndir(){
       satirlar.push([v.tarih, "Masraf", kat.ad+(v.odendi?" (ödendi)":""), "", Number(v.tutar||0), "", v.aciklama||""]);
     });
     satirlar.sort((a,b)=> a[0]<b[0]?-1:1);
-    satirlar.forEach(s=> csv += s.map(tirnak).join(";")+"\n");
+    satirlar.forEach(s=> csv += s.map(csvHucre).join(";")+"\n");
     dosyaIndir("puantaj-"+aktifYil+".csv", csv, "text/csv;charset=utf-8");
     toast("CSV indirildi ⬇️ (Excel ile açabilirsin)");
   }catch(e){ hataGoster(e); }
@@ -9254,7 +9576,9 @@ async function csvIndir(){
 
 /* ---------- Gerçek Excel (.xlsx) dışa aktarım (SheetJS) ---------- */
 async function excelIndir(){
-  await kutuphaneYukle("xlsx");
+  const uid=kullanici?.uid,yil=aktifYil,nesil=dinlemeNesli;
+  try{await kutuphaneYukle("xlsx");}catch(e){hataGoster(e);return;}
+  if(!yillikAktarimGecerli(uid,yil,nesil))return;
   if(typeof XLSX === "undefined"){
     toast("Excel kütüphanesi yüklenemedi — internetin var mı? 📡");
     return;
@@ -9280,7 +9604,9 @@ async function excelIndir(){
     /* DÜZELTME: aynı csvIndir()'daki gibi — ham tarih yerine odemeAyi()/FIFO
        kullanılıyor, yıl sınırını aşan ödemeler artık doğru yılda çıkıyor. */
     /* GARANTİLİ: önbellek boşsa sunucudan çekilir — rapor asla sessizce ödemesiz çıkmaz */
-    const tumOdemeListesi = await tumOdemeleriGetir();
+    if(!yillikAktarimGecerli(uid,yil,nesil))return;
+    const tumOdemeListesi=await tumOdemeleriGetir();
+    if(!yillikAktarimGecerli(uid,yil,nesil))return;
     const odemeler2 = tumOdemeListesi.filter(o=> odemeAyi(o).slice(0,4)===String(aktifYil));
     const odemeSatir = [["Tarih","Tür","Not","Tutar (TL)"]];
     odemeler2.sort((a,b)=> String(a.tarih)<String(b.tarih)?-1:1);
@@ -9470,20 +9796,29 @@ function isiHaritaCiz(gunKazanc){
   });
 }
 
-/* ---------- Yıl özeti ---------- */async function yilYukle(){
+/* ---------- Yıl özeti ---------- */
+async function yilYukle(){
+  const sira=++yilSirasi,uid=kullanici?.uid,yil=aktifYil;
+  const gecerli=()=>uid && uid===kullanici?.uid && sira===yilSirasi && yil===aktifYil;
+  yilSon=null;$("#isi-harita").textContent="";
   $("#yil-baslik").textContent = aktifYil;
   $("#yil-icerik").innerHTML = '<div class="bos-mesaj">Yükleniyor...</div>';
   try{
     const bas = aktifYil+"-01-01", son = aktifYil+"-12-31";
-    const [gSnap] = await Promise.all([
+    const [gSnap,tumOdemeListesi] = await Promise.all([
       kokRef().collection("girdiler")
         .where(firebase.firestore.FieldPath.documentId(), ">=", bas)
-        .where(firebase.firestore.FieldPath.documentId(), "<=", son).get()
+        .where(firebase.firestore.FieldPath.documentId(), "<=", son).get(),
+      tumOdemeleriGetir()
     ]);
+    if(!gecerli())return;
+    const gunler=Object.create(null);
     const aylik = Array.from({length:12}, ()=>({gun:0,mesai:0,hak:0,alinan:0}));
     const gunKazanc = {};
     gSnap.forEach(doc=>{
-      const ay = Number(doc.id.slice(5,7))-1, v={...doc.data(),id:doc.id};
+      const ay=Number(doc.id.slice(5,7))-1,v={...doc.data(),id:doc.id};
+      if(!aylik[ay] || doc.id.slice(0,4)!==String(yil))return;
+      gunler[doc.id]=v;
       aylik[ay].gun += girdiGun(v);
       aylik[ay].mesai += Number(v.mesai)||0;
       const kz = girdiKazanc(v);
@@ -9496,10 +9831,8 @@ function isiHaritaCiz(gunKazanc){
        sayılan avans) sorguya hiç girmiyordu, dolayısıyla Yıl Özeti ekranı ve
        ondan beslenen Yıl PDF'i onu göstermiyordu. Artık tumOdemelerQS (tüm
        zamanların önbelleği) odemeAyi()'nin YILINA göre süzülüyor. */
-    await tumOdemeOnbellegiHazirla();   /* 0.1.6.0: önbellek boşsa ALINAN sessizce 0 çıkmasın */
-    const tumOdemeListesi = [];
-    if(tumOdemelerQS) tumOdemelerQS.forEach(doc=> tumOdemeListesi.push(doc.data()));
-    tumOdemeListesi.filter(v=> odemeAyi(v).slice(0,4)===String(aktifYil)).forEach(v=>{
+    const yilOdemeleri=tumOdemeListesi.filter(v=>odemeAyi(v).slice(0,4)===String(yil));
+    yilOdemeleri.forEach(v=>{
       const ay=Number(odemeAyi(v).slice(5,7))-1;
       if(ay>=0 && ay<12) aylik[ay].alinan += Number(v.tutar)||0;
     });
@@ -9507,10 +9840,10 @@ function isiHaritaCiz(gunKazanc){
        hesaplanır → tablo kendi içinde tutar ve Maaşlar ekranıyla aynıdır. */
     aylik.forEach(a=>{ a.hak = Math.round(a.hak); a.alinan = Math.round(a.alinan); });
     let T={gun:0,mesai:0,hak:0,alinan:0}, satirlar="";
-    yilSon = {yil: aktifYil, aylar: [], T};
+    yilSon={uid,yil,aylar:[],T,gunler,odemeler:yilOdemeleri};
     aylik.forEach((a,i)=>{
       const gun = a.gun, hak = a.hak;
-      if(gun===0 && a.mesai===0 && a.alinan===0) return;
+      if(gun===0 && a.mesai===0 && a.alinan===0 && hak===0)return;
       T.gun+=gun; T.mesai+=a.mesai; T.hak+=hak; T.alinan+=a.alinan;
       yilSon.aylar.push({ad:AYLAR[i], gun, mesai:a.mesai, hak, alinan:a.alinan});
       satirlar += "<tr data-ay='"+i+"'><td>"+AYLAR[i]+" ›</td><td>"+gun+"</td><td>"+a.mesai+"</td><td>"+paraFmt(hak)+"</td><td>"+paraFmt(a.alinan)+"</td><td>"+paraFmt(hak-a.alinan)+"</td></tr>";
@@ -9552,7 +9885,9 @@ function isiHaritaCiz(gunKazanc){
       });
     });
   }catch(e){
-    $("#yil-icerik").innerHTML = '<div class="bos-mesaj">Yüklenemedi.</div>';
+    if(!gecerli())return;
+    yilSon=null;
+    $("#yil-icerik").innerHTML='<div class="bos-mesaj">Yılın puantaj veya ödeme kayıtları okunamadı. Rapor oluşturulmadı.</div>';
     hataGoster(e);
   }
 }
@@ -9800,9 +10135,11 @@ async function ayMasraflariniKesinGetir(yil, ay1){
 /* Puantaj ekranından rapor alınırken: dinleyici henüz veri getirmediyse (ya da düştüyse) ödemeleri
    ayiYukle() ile AYNI yoldan yükle. Önbellek doluysa hiçbir şey yapmaz. */
 async function aktifAyOdemeleriniGuvenceyeAl(){
-  if(tumOdemelerQS) return;
+  const uid=kullanici?.uid;
+  if(!uid || tumOdemelerQS) return;
   try{
     const qs = await kokRef().collection("odemeler").get();
+    if(kullanici?.uid!==uid)return;
     if(!tumOdemelerQS) tumOdemelerQS = qs;
     odemeleriAyaGoreDoldur();
   }catch(e){ try{ hataKaydet("aktifAyOdemeleriniGuvenceyeAl", e); }catch(_){} }
@@ -9922,7 +10259,14 @@ function hesaplaAralik(gBas, gSon){
 }
 
 async function raporPaylas(gBas, gSon){
-  if(!raporKaynagi) await aktifAyOdemeleriniGuvenceyeAl();   /* 0.1.5.7: bkz. pdfPaylas */
+  const istek=++raporPaylasimSirasi, donem=raporDonemKimligi();
+  await aktifAyOdemeleriniGuvenceyeAl();
+  if(istek!==raporPaylasimSirasi || donem!==raporDonemKimligi())return;
+  if(!tumOdemelerQS){toast("Ödemeler okunamadı. Raporu yeniden aç.");return;}
+  if(aylikGirdiKimligi!==donem || aylikMasrafKimligi!==donem){toast("Gün ve masraf kayıtları yüklenince raporu yeniden aç.");return;}
+  return raporMetniniPaylas(raporMetniOlustur(gBas,gSon));
+}
+function raporMetniOlustur(gBas,gSon){
   const t = hesaplaAralik(gBas, gSon);
   const ad = (kullanici && kullanici.displayName) || "";
   const kolon = (s,n) => String(s).padEnd(n," ");
@@ -9965,6 +10309,9 @@ async function raporPaylas(gBas, gSon){
     alinanDokum(t) +
     (t.masrafToplam>0 ? "🧾 Masraf alacağı: " + paraFmt(t.masrafToplam) + "\n" + masrafDokum(t) : "") +
     "🔴 KALAN: " + paraFmt(t.kalan) + "\n_Puantaj Defterim ile hazırlandı_";
+  return metin;
+}
+async function raporMetniniPaylas(metin){
   try{
     if(navigator.share){
       await navigator.share({text: metin});
@@ -9988,8 +10335,53 @@ async function hizliIsaretle(id){
   setTimeout(()=>{ try{ const nt = $("#gun-not"); if(nt) nt.focus(); }catch(e){} }, 350);
 }
 
-/* islem: {id, onceki, foto?} — foto varsa, gün kaydıyla birlikte silinmiş
-   şantiye fotoğrafı da geri yazılır (masraf/ödeme geri almadaki aynı düzeltme). */
+/* Gün ve varsa fotoğrafı aynı Firestore işleminin parçasıdır. Eski kayıtlarda
+   sürüm alanı bulunmadığından içerik de karşılaştırılır. */
+function gunBelgeImzasi(belge){
+  if(belge==null)return "null";
+  const alanlar={...belge};
+  delete alanlar.id; // Takvim listeye belge kimliğini ekler.
+  delete alanlar.guncelleme; // Sunucu yazma zamanını kayıttan sonra belirler.
+  return JSON.stringify(alanlar,(_anahtar,deger)=>{
+    if(!deger || typeof deger!=="object" || Array.isArray(deger))return deger;
+    return Object.fromEntries(Object.keys(deger).sort().map(k=>[k,deger[k]]));
+  });
+}
+
+async function gunBelgesiniYaz({uid,id,beklenen,yeni,foto,beklenenFoto}){
+  if(kullanici?.uid!==uid)throw Error("gun-oturum");
+  const kok=kokRef(), gunRef=kok.collection("girdiler").doc(id), fotoRef=kok.collection("fotolar").doc(id);
+  return db.runTransaction(async tx=>{
+    const gun=await tx.get(gunRef);
+    const onceki=gun.exists ? gun.data() : null;
+    if(gunBelgeImzasi(onceki)!==gunBelgeImzasi(beklenen))throw Error("gun-cakisma");
+    let oncekiFoto;
+    if(foto!==undefined){
+      const resim=await tx.get(fotoRef);
+      oncekiFoto=resim.exists ? resim.data() : null;
+      if(beklenenFoto!==undefined && gunBelgeImzasi(oncekiFoto)!==gunBelgeImzasi(beklenenFoto))throw Error("gun-cakisma");
+    }
+    if(kullanici?.uid!==uid || $("#ekran-uygulama").classList.contains("gizli"))throw Error("gun-oturum");
+    if(ayKilitli(id))throw Error("gun-kilitli");
+    if(yeni===null)tx.delete(gunRef);else tx.set(gunRef,yeni);
+    if(foto===null)tx.delete(fotoRef);else if(foto!==undefined)tx.set(fotoRef,foto);
+    return {uid,id,beklenen:yeni,yeni:onceki,foto:oncekiFoto,beklenenFoto:foto};
+  });
+}
+
+function gunYazmaHatasi(hata,form){
+  if(hata.message==="gun-oturum")return;
+  let mesaj;
+  if(hata.message==="gun-cakisma")mesaj=form
+    ? "Bu gün başka bir işlemle değişti. Güncel kaydı ve not taslağını görmek için günü kapatıp yeniden aç."
+    : "Gün kaydı sonradan değiştiği için geri alınamadı.";
+  else if(hata.message==="gun-kilitli")mesaj="Bu ay kilitli. Önce hesap özetinden kilidi aç.";
+  else if(!navigator.onLine || hata.code==="unavailable")mesaj="Sunucuya ulaşılamadı. Bağlantı gelince yeniden dene.";
+  else {hataGoster(hata);return;}
+  if(form)taslakBilgisi(mesaj);
+  toast(mesaj);
+}
+
 function toastGeriAl(mesaj, islem){
   const t = $("#toast");
   t.innerHTML = "";
@@ -9998,16 +10390,14 @@ function toastGeriAl(mesaj, islem){
   b.textContent = "GERİ AL";
   b.style.cssText = "margin-left:10px;color:var(--sari);font-weight:800;font-size:14px";
   b.addEventListener("click", async ()=>{
+    if(b.disabled || islem.uid!==kullanici?.uid)return;
+    b.disabled=true;
     try{
-      const ref = kokRef().collection("girdiler").doc(islem.id);
-      if(islem.onceki) await ref.set(islem.onceki);
-      else await ref.delete();
-      if(islem.foto!=null){
-        try{ await kokRef().collection("fotolar").doc(islem.id).set(islem.foto); }catch(e){}
-      }
+      await gunBelgesiniYaz(islem);
+      if(islem.uid!==kullanici?.uid)return;
       toast("Geri alındı ↩️");
       anaTazele();
-    }catch(e){ hataGoster(e); }
+    }catch(e){if(islem.uid===kullanici?.uid)gunYazmaHatasi(e);}
   });
   t.appendChild(b);
   t.classList.add("goster");
@@ -10016,7 +10406,7 @@ function toastGeriAl(mesaj, islem){
 }
 
 /* ---------- PDF hakediş raporu (patron formatı, dönem destekli) ---------- */
-/* Hem yazdırma sekmesi (pdfYazdir) hem de "resim gibi PDF" (pdfResimBlobOlustur) için
+/* Yazdırma ve PDF raporları için
    AYNI HTML içeriğini üretir — tek bir yerden bakım yapılır, ikisi de birbirini tutar.
    Seçiciler ".pdf-rapor" ile öneklenir ki bir <style> etiketi olarak ana uygulama
    sayfasına geçici eklendiğinde (resim alma akışında) app'in kendi tablo/başlık
@@ -10118,22 +10508,6 @@ function raporIcerikUret(gBas, gSon){
   return {t, css:css+belgeStili, govde};
 }
 
-function pdfYazdir(gBas, gSon){
-  const {css, govde} = raporIcerikUret(gBas, gSon);
-  const w = window.open("", "_blank");
-  if(!w){ toast("Tarayıcı yeni pencereyi engelledi, izin ver"); return; }
-  w.document.write('<html><head><meta charset="UTF-8"><title>Puantaj - '+AYLAR[aktifAy]+' '+aktifYil+'</title>'+
-    '<style>body{margin:0}'+css+'</style></head><body>'+govde+'</body></html>');
-  w.document.close(); w.focus();
-  setTimeout(()=> w.print(), 500);
-}
-
-/* ---------- Gerçek PDF DOSYASI üretme (WhatsApp'a metin değil, dosya olarak paylaşmak için) ----------
-   pdfYazdir() bir tarayıcı sekmesi açıp yazdırma diyaloğu gösterir — kullanıcı isterse
-   "PDF olarak kaydet" seçebilir ama bu, uygulamanın ELİNDE gerçek bir dosya olmaz, o yüzden
-   WhatsApp paylaşımına otomatik EKLENEMEZ. Bunun yerine jsPDF ile hafızada gerçek bir PDF
-   dosyası (Blob) üretip, Web Share API'ye (navigator.share) dosya olarak veriyoruz — telefonun
-   paylaşım ekranı açılıyor ve WhatsApp seçilince gerçek bir PDF eki gidiyor (yazı değil). */
 /* Bir jsPDF dokümanına Türkçe destekli gerçek fontu gömer, doc.text/doc.autoTable'ı
    otomatik bu fontu kullanacak şekilde sarar. Her PDF üreten fonksiyon bunu çağırır
    (tek yerden bakım — ileride yeni bir PDF raporu eklenirse tekrar yazılmaz). */
@@ -10425,11 +10799,10 @@ function pdfBlobOlustur(gBas, gSon){
    jsPDF'in metin motoru yerine tarayıcının KENDİ font render motorunu kullandığı
    için Türkçe karakterler (İ, ı, ş, ğ, ₺ dahil) HER ZAMAN doğru ve net çıkıyor —
    yazdırıp kaydettiğin PDF'le birebir aynı görünür. */
-async function pdfResimBlobOlustur(gBas, gSon){
+async function pdfResimBlobOlustur({css,govde}){
   await Promise.all([kutuphaneYukle("html2canvas"), kutuphaneYukle("jspdf")]);
   if(!window.html2canvas || !window.jspdf || !window.jspdf.jsPDF) return null;
   const { jsPDF } = window.jspdf;
-  const {css, govde} = raporIcerikUret(gBas, gSon);
   const kutu = document.createElement("div");
   kutu.style.cssText = "position:fixed;left:-9999px;top:0;width:720px;background:#fff;z-index:-1";
   kutu.innerHTML = "<style>"+css+"</style>"+govde;
@@ -10455,27 +10828,16 @@ async function pdfResimBlobOlustur(gBas, gSon){
 }
 
 async function pdfPaylas(gBas, gSon){
-  const raporUid=kullanici?.uid;
-  await Promise.all([kutuphaneYukle("jspdf"), pdfFontlariYukle()]);
-  /* 0.1.5.7: ödeme önbelleği boşsa (dinleyici düştüyse/henüz gelmediyse) PDF avanssız çıkmasın.
-     Maaşlar ekranından gelindiyse (raporKaynagi dolu) liste zaten hazır — dokunulmaz. */
-  if(!raporKaynagi) await aktifAyOdemeleriniGuvenceyeAl();
-  await yoklamaCevaplariniYukle(aktifYil, aktifAy);   /* 0.1.6.1: PDF'te PATRON sütunu için */
-  /* Kullanıcı isteği: "resim değil, gerçek PDF" — artık gerçek (metin tabanlı,
-     seçilebilir/aranabilir yazılı) PDF önceliği. Gömülü Türkçe font sayesinde
-     artık bozuk karakter riski yok. html2canvas'lı "resim" yöntemi sadece
-     jsPDF hiç yüklenemezse (örn. internet yok) yedek olarak devrede kalıyor. */
-  let blob = pdfBlobOlustur(gBas, gSon);
-  if(!blob){
-    try{ blob = await pdfResimBlobOlustur(gBas, gSon); }catch(e){ /* aşağıya düşülecek */ }
-  }
-  const dosyaAdi = "Puantaj-"+AYLAR[aktifAy]+"-"+aktifYil+".pdf";
-  if(!blob){
-    /* jsPDF yüklenemedi (örn. internet yok) — eski yazdırma ekranına düş */
-    toast("PDF dosyası hazırlanamadı. Raporu yeniden açıp tekrar dene.");
-    return;
-  }
-  if(!raporUid || kullanici?.uid!==raporUid || $("#ekran-uygulama").classList.contains("gizli"))return;
+  const donem=raporDonemKimligi(), istek=++raporPaylasimSirasi;
+  const gecerli=()=>istek===raporPaylasimSirasi && donem===raporDonemKimligi() && kullanici && !$("#ekran-uygulama").classList.contains("gizli");
+  await Promise.all([pdfFontlariYukle(),aktifAyOdemeleriniGuvenceyeAl(),yoklamaCevaplariniYukle(aktifYil,aktifAy)]);
+  if(!gecerli())return;
+  if(!tumOdemelerQS){toast("Ödemeler okunamadı. Bağlantını kontrol edip PDF’yi yeniden aç.");return;}
+  if(aylikGirdiKimligi!==donem || aylikMasrafKimligi!==donem){toast("Ayın gün ve masraf kayıtları henüz hazır değil. PDF’yi yeniden aç.");return;}
+  const dosyaAdi="Puantaj-"+AYLAR[aktifAy]+"-"+aktifYil+".pdf";
+  let blob=pdfBlobOlustur(gBas,gSon);
+  if(!blob)blob=await pdfResimBlobOlustur(raporIcerikUret(gBas,gSon));
+  if(!gecerli())return;
   await pdfDosyaPaylas(blob, dosyaAdi, "Puantaj Çizelgesi — "+AYLAR[aktifAy]+" "+aktifYil);
 }
 
@@ -10486,18 +10848,19 @@ function iosMu(){
 
 async function pdfDosyaPaylas(blob, dosyaAdi){
   if(!blob?.size){toast("PDF hazırlanamadı. Raporu yeniden açıp tekrar dene.");return;}
-  const dosya = new File([blob], dosyaAdi, {type:"application/pdf"});
+  let dosya;
+  try{dosya=new File([blob],dosyaAdi,{type:"application/pdf"});}catch{}
   const veri = {files:[dosya]};
   const pencere = $("#pdf-gonderim");
   const tekrar = $("#pdf-tekrar-paylas");
   const indir = $("#pdf-indir");
   const durum = $("#pdf-gonderim-durum");
-  let destek = typeof navigator.share === "function";
+  let destek = !!dosya && typeof navigator.share === "function";
   try{ if(destek && navigator.canShare) destek = navigator.canShare(veri); }
   catch{ destek = false; }
 
-  const uid = kullanici?.uid;
-  const defterAcik = ()=>kullanici?.uid === uid && !$("#ekran-uygulama").classList.contains("gizli");
+  const uid = kullanici?.uid, istek=++raporPaylasimSirasi;
+  const defterAcik = ()=>!!uid && istek===raporPaylasimSirasi && kullanici?.uid === uid && !$("#ekran-uygulama").classList.contains("gizli");
   const whatsappAc=$("#pdf-whatsapp-ac");
   const elleGonder = "PDF’yi indir. WhatsApp’ta sohbeti açıp ataç veya + menüsünden Belge’yi seç.";
   function secenekleriGoster(mesaj){
@@ -10509,6 +10872,7 @@ async function pdfDosyaPaylas(blob, dosyaAdi){
     tekrar.disabled = false;
     tekrar.onclick = paylas;
     indir.onclick = ()=>{
+      if(!defterAcik())return;
       const link = document.createElement("a");
       const url = URL.createObjectURL(blob);
       link.href = url;
@@ -10535,30 +10899,30 @@ async function pdfDosyaPaylas(blob, dosyaAdi){
     tekrar.disabled = true;
     try{
       await navigator.share(veri);
-      if(pencere.open) pencere.close();
+      if(defterAcik() && pencere.open) pencere.close();
     }catch(e){
       if(e.name==="AbortError")secenekleriGoster("Paylaşım tamamlanmadı. PDF hazır. Yeniden paylaşabilir veya indirebilirsin.");
       else secenekleriGoster("Paylaşım menüsünü açmak için PDF paylaş’a dokun. Açılmazsa dosyayı indirip WhatsApp’a belge olarak ekleyebilirsin.");
-    }finally{ tekrar.disabled = false; }
+    }finally{ if(defterAcik())tekrar.disabled=false; }
   }
   // Cordova Social Sharing belgeyi Android uygulamasına dosya eki olarak verir.
   const eklenti=window.plugins?.socialsharing;
   if(window.cordova?.platformId==="android" && typeof eklenti?.shareVia==="function" && defterAcik()){
     try{
       const ek=await new Promise((tamam,hata)=>{
-        const oku=new FileReader();oku.onload=()=>tamam(oku.result);oku.onerror=()=>hata(oku.error);oku.readAsDataURL(dosya);
+        const oku=new FileReader();oku.onload=()=>tamam(oku.result);oku.onerror=()=>hata(oku.error);oku.readAsDataURL(blob);
       });
       if(!defterAcik())return;
       let paket="com.whatsapp";
       if(typeof eklenti.canShareVia==="function"){
-        const varMi=id=>new Promise(coz=>eklenti.canShareVia(id,null,dosya.name,ek,null,()=>coz(true),()=>coz(false)));
+        const varMi=id=>new Promise(coz=>eklenti.canShareVia(id,null,dosyaAdi,ek,null,()=>coz(true),()=>coz(false)));
         if(!await varMi(paket)){
           paket="com.whatsapp.w4b";
           if(!await varMi(paket))throw Error("WhatsApp bulunamadı");
         }
       }
       if(!defterAcik())return;
-      await new Promise((tamam,hata)=>eklenti.shareVia(paket,null,dosya.name,ek,null,tamam,hata));
+      await new Promise((tamam,hata)=>eklenti.shareVia(paket,null,dosyaAdi,ek,null,tamam,hata));
       return;
     }catch{
       secenekleriGoster("WhatsApp belge paylaşımı tamamlanmadı. Telefonun paylaşım menüsünü kullanabilir veya PDF’yi indirebilirsin.");
@@ -10765,14 +11129,9 @@ function isDetayAc(isId){
     li.addEventListener("click", ()=>{
       const id = li.dataset.gun;
       if(!id) return;
-      const t = new Date(id+"T12:00:00");
-      /* Gün başka bir aydaysa takvimi o aya taşı ki modal doğru veriyi göstersin */
-      if(t.getFullYear()!==aktifYil || t.getMonth()!==aktifAy){
-        aktifYil = t.getFullYear(); aktifAy = t.getMonth();
-        ayiYukle();
-      }
-      try{ $("#is-detay-modal").classList.remove("acik"); }catch(e){}
-      setTimeout(()=> modalAc(id), 180);
+      $("#is-detay-modal").classList.remove("acik");
+      $("#modal-perde").classList.remove("acik");
+      modalAc(id);
     });
   });
 
@@ -10921,24 +11280,11 @@ async function isPdfPaylas(is, aySecim){
 
 function yilPdfBlobOlustur(){
   if(!window.jspdf || !window.jspdf.jsPDF) return null;
-  if(!yilSon || !yilSon.aylar.length) return null;
+  if(!yilSon || yilSon.yil!==aktifYil || yilSon.uid!==kullanici?.uid || !yilSon.aylar.length)return null;
   const { jsPDF } = window.jspdf;
-  /* 0.1.5.7: Üst özet, ay altbilgileri VE ay detayları AYNI ödeme listesinden (aitAy/FIFO) beslenir.
-     Eskiden üst özet yilYukle() anındaki değerleri kullanıyordu; önbellek o an boşsa özet 0 gösterip
-     detayda avanslar listeleniyordu. Önbellek yoksa eski (kayıtlı) değerlere düşülür. */
-  const odemeKaynakListe = [];
-  if(tumOdemelerQS) tumOdemelerQS.forEach(d=> odemeKaynakListe.push(d.data()));
-  const tazeAlinan = {};
-  odemeKaynakListe.forEach(o=>{
-    const ay = odemeAyi(o);
-    if(ay.slice(0,4) !== String(yilSon.yil)) return;
-    const i = Number(ay.slice(5,7)) - 1;
-    if(i>=0 && i<12) tazeAlinan[i] = (tazeAlinan[i]||0) + (Number(o.tutar)||0);
-  });
-  const aylarPdf = yilSon.aylar.map(a=>{
-    const i = AYLAR.indexOf(a.ad);
-    return Object.assign({}, a, {alinan: (tumOdemelerQS && i>=0) ? Math.round(tazeAlinan[i]||0) : a.alinan});
-  });
+  // Başlık, ay dökümleri ve günler ekranda doğrulanan aynı veri kümesinden gelir.
+  const odemeKaynakListe=yilSon.odemeler;
+  const aylarPdf=yilSon.aylar;
   const yilAlinanToplam = aylarPdf.reduce((s,a)=> s+a.alinan, 0);
   const doc = new jsPDF({unit:"pt", format:"a4"});
   const yaziTipi = pdfTurkceFontKur(doc);
@@ -10973,10 +11319,8 @@ function yilPdfBlobOlustur(){
   /* ---- Her ay için TAM detay: gün gün çizelge + avans/ödeme dökümü ----
      Kullanıcı isteği: WhatsApp'a paylaşılınca sadece aylık toplamlar değil,
      hangi gün çalışıldığı, artılar, avanslar TARİH TARİH — hepsi görünsün.
-     tumGirdilerQS/tumOdemelerQS (tüm zamanların önbelleğe alınmış canlı verisi)
-     kullanılıyor — ay değiştirmeye/yeniden sorgu atmaya gerek kalmadan. */
-  const girdilerHarita = {};
-  if(tumGirdilerQS) tumGirdilerQS.forEach(d=>{ girdilerHarita[d.id] = {...d.data(),id:d.id}; });
+     Yıllık okumada ayrıştırılan kayıtlar kullanılır. */
+  const girdilerHarita=yilSon.gunler;
   const tumOdemeListesi = odemeKaynakListe;
 
   aylarPdf.forEach(ayOzet=>{
@@ -11064,13 +11408,14 @@ function yilPdfBlobOlustur(){
 }
 
 async function yilPdfPaylas(){
-  const raporUid=kullanici?.uid;
+  const raporUid=kullanici?.uid,rapor=yilSon,sira=++raporPaylasimSirasi;
+  if(!rapor || rapor.uid!==raporUid || rapor.yil!==aktifYil){toast("Önce seçilen yılın verileri yüklensin.");return;}
   /* Korumasızdı: kütüphane veya font yüklenemezse (internet yok) fonksiyon
      yakalanmayan bir hatayla ölüyor, kullanıcı düğmeye basıyor ama hiçbir
      şey olmuyor ve sebebini göremiyordu (0.1.0.5). */
   try{
     await Promise.all([kutuphaneYukle("jspdf"), pdfFontlariYukle()]);
-    await tumOdemeOnbellegiHazirla();   /* rapor ödemesiz çıkmasın */
+    if(rapor!==yilSon || rapor.yil!==aktifYil || sira!==raporPaylasimSirasi || raporUid!==kullanici?.uid)return;
     const blob = yilPdfBlobOlustur();
     if(!blob){ toast("Önce yıl verisi yüklensin"); return; }
     const dosyaAdi = "Yil-Raporu-"+yilSon.yil+".pdf";
@@ -11085,10 +11430,15 @@ async function yilPdfPaylas(){
 }
 
 /* ---------- Gün modalı ---------- */
-function modalAc(id){
+async function modalAc(id){
+  if(!kullanici || $("#ekran-uygulama").classList.contains("gizli"))return false;
+  const t=new Date(id+"T12:00:00");
+  if(!Number.isFinite(t.getTime()) || tarihId(t)!==id)return false;
+  if(aktifAyAnahtar()!==id.slice(0,7) || aylikGirdiKimligi!==raporDonemKimligi()){
+    if(!await ayaGecVeBekle(t.getFullYear(),t.getMonth()))return false;
+  }else aySecimSirasi++;
   modalTarih = id;
-  const fotoUid=kullanici.uid;
-  const t = new Date(id+"T12:00:00");
+  const fotoSirasi=aySecimSirasi;
   const tatil = tatilAdi(id);
   $("#modal-tarih").textContent = t.getDate()+" "+AYLAR[t.getMonth()]+" "+t.getFullYear()+" "+GUNLER[t.getDay()]
     + (tatil ? " · 🎉 "+tatil : "")
@@ -11135,18 +11485,18 @@ function modalAc(id){
   if(v.foto){
     $("#gun-foto-durum").textContent = "Fotoğraf yükleniyor...";
     kokRef().collection("fotolar").doc(id).get().then(d=>{
-      if(kullanici?.uid!==fotoUid || modalTarih!==id || modalFoto!==undefined) return;   /* bu arada başka gün açıldıysa dokunma */
+      if(fotoSirasi!==aySecimSirasi || !gunFormuEtkin(gunFormu) || gunFormu.fotoBekle || modalTarih!==id || modalFoto!==undefined)return;   /* bu arada başka gün açıldıysa dokunma */
       const f = d.exists ? d.data().veri : null;
       $("#gun-foto-durum").textContent = "";
-      if(f) fotoOnizleGoster(f);
-    }).catch(()=>{ if(kullanici?.uid===fotoUid && modalTarih===id && modalFoto===undefined) $("#gun-foto-durum").textContent = "Fotoğraf yüklenemedi (internet?)"; });
+      if(f)fotoOnizleGoster(f);else $("#gun-foto-durum").textContent="Kayıtlı fotoğraf bulunamadı. Gün kaydı korunuyor.";
+    }).catch(()=>{ if(fotoSirasi===aySecimSirasi && gunFormuEtkin(gunFormu) && !gunFormu.fotoBekle && modalTarih===id && modalFoto===undefined) $("#gun-foto-durum").textContent = "Fotoğraf yüklenemedi (internet?)"; });
   }
   /* Şantiye seçici */
   const secAlan = $("#alan-santiye-sec"), sec = $("#gun-santiye-sec");
   if(ayarlar.santiyeler.length){
     secAlan.classList.remove("gizli");
     sec.innerHTML = '<option value="">Varsayılan ücret ('+paraFmt(tarihteYevmiye(ayarlar,id))+')</option>' +
-      ayarlar.santiyeler.map(s=> '<option value="'+s.id+'">'+esc(s.ad)+' ('+paraFmt(s.yevmiye)+')</option>').join("");
+      ayarlar.santiyeler.map(s=> '<option value="'+esc(s.id)+'">'+esc(s.ad)+' ('+paraFmt(s.yevmiye)+')</option>').join("");
     let hedefSec = v.santiyeId || "";
     if(!girdiler[id]){ try{ hedefSec = localStorage.getItem("sonSantiye")||""; }catch(e){} }
     sec.value = hedefSec;
@@ -11184,11 +11534,15 @@ function modalAc(id){
   $("#gun-modal").classList.add("acik");
   taslakBaslat(id);
   try{ yoklamaDurumYukle(id); }catch(e){}   /* 0.1.6.1: patronun yoklama cevabı (varsa) */
+  return true;
 }
 function modalKapat(){
+  aySecimSirasi++;
   taslakGuncelle();
   $("#modal-perde").classList.remove("acik");
   $("#gun-modal").classList.remove("acik");
+  gunFormu=null;modalFoto=undefined;gunKonum=null;
+  $("#gun-foto-onizle").removeAttribute("src");$("#gun-konum-yazi").textContent="";
 }
 function durumButonYenile(){
   $$(".durum-secim button").forEach(b=>{
@@ -11221,7 +11575,7 @@ document.addEventListener("visibilitychange", ()=>{
     arkaPlanZaman = setTimeout(()=>{ try{ tumVeriBirak(); }catch(e){} }, 120000);
   }else{
     clearTimeout(arkaPlanZaman);
-    if(kullanici){ try{ tumVeriDinle(); anaTazele(); }catch(e){} }
+    if(kullanici&&!$("#ekran-uygulama").classList.contains("gizli")){try{tumVeriDinle();anaTazele();}catch(e){}}
   }
 });
 
@@ -11498,37 +11852,36 @@ document.addEventListener("DOMContentLoaded", ()=>{
 
   /* Ayarlar kartları — Araçlar ile aynı akordeon mantığı.
      Ücret ayarları HTML'de açık başlıyor; ona dokunulmuyor. */
-  document.querySelectorAll(".ayar-kart .ayar-bas").forEach(bas=>{
-    const ac = ()=>{
-      const kart = bas.closest(".ayar-kart");
-      if(!kart) return;
-      const zatenAcik = !kart.classList.contains("kapali");
-      document.querySelectorAll(".ayar-kart").forEach(k=> k.classList.add("kapali"));
-      if(!zatenAcik){
-        kart.classList.remove("kapali");
-        setTimeout(()=>{ try{ kart.scrollIntoView({behavior:"smooth", block:"start"}); }catch(e){} }, 210);
-      }
-      titret(8);
-    };
-    bas.addEventListener("click", ac);
-    bas.addEventListener("keydown", e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); ac(); } });
-  });
-
-  document.querySelectorAll(".arac-kart .arac-bas").forEach(bas=>{
-    const ac = ()=>{
-      const kart = bas.closest(".arac-kart");
-      if(!kart) return;
-      const zatenAcik = !kart.classList.contains("kapali");
-      document.querySelectorAll(".arac-kart").forEach(k=> k.classList.add("kapali"));
-      if(!zatenAcik){
-        kart.classList.remove("kapali");
-        setTimeout(()=>{ try{ kart.scrollIntoView({behavior:"smooth", block:"start"}); }catch(e){} }, 210);
-      }
-      titret(8);
-    };
-    bas.addEventListener("click", ac);
-    bas.addEventListener("keydown", e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); ac(); } });
-  });
+  function akordeonKur(tur){
+    const secici="."+tur+"-kart",baslik="."+tur+"-bas";
+    let kaydirma=0;
+    const kartlar=Array.from(document.querySelectorAll(secici));
+    for(const kart of kartlar){
+      const bas=kart.querySelector(baslik);if(!bas)continue;
+      bas.setAttribute("aria-expanded",String(!kart.classList.contains("kapali")));
+      const ac=()=>{
+        clearTimeout(kaydirma);
+        if(tur==="arac")araclariDurdur();
+        const acilacak=kart.classList.contains("kapali");
+        for(const k of kartlar){
+          const goster=k===kart&&acilacak;
+          k.classList.toggle("kapali",!goster);
+          k.querySelector(baslik)?.setAttribute("aria-expanded",String(goster));
+        }
+        if(acilacak)kaydirma=setTimeout(()=>{
+          if(kart.getClientRects().length&&!kart.classList.contains("kapali")&&!$("#pin-ekran").classList.contains("acik"))
+            kart.scrollIntoView({behavior:hareketTercihi.matches?"auto":"smooth",block:"start"});
+        },hareketTercihi.matches?0:210);
+        titret(8);
+      };
+      bas.addEventListener("click",ac);
+      bas.addEventListener("keydown",e=>{
+        if(!e.repeat&&(e.key==="Enter"||e.key===" ")){e.preventDefault();ac();}
+      });
+    }
+  }
+  akordeonKur("ayar");
+  akordeonKur("arac");
 
   document.querySelectorAll(".ekle-kart .ekle-bas").forEach(bas=>{
     const ac = ()=>{
@@ -11844,6 +12197,10 @@ document.addEventListener("DOMContentLoaded", ()=>{
     b.addEventListener("click", ()=>{
       const g = b.dataset.goruntu;
       if(g!=="ana" && aktifGoruntu!==g) geriKaydet();  /* donanım geri tuşu ana ekrana dönsün */
+      if(aktifGoruntu!==g)aySecimSirasi++;
+      if(g!=="haber")haberAramayiBirak();
+      if(g!=="video")videoAramayiBirak();
+      if(g!=="video"&&g!=="tv"&&tvAcikKanal)tvKapat();
       aktifGoruntu = g;
       $("#btn-geri").classList.toggle("gizli", g==="ana");
       $$("[data-goruntu]").forEach(x=>x.classList.toggle("aktif", x===b));
@@ -11863,7 +12220,7 @@ document.addEventListener("DOMContentLoaded", ()=>{
       }else{
         ayBarCiz();
       }
-      if(g==="ozet") ozetDetayYukle();
+      if(g==="ozet"){ozetCiz();ozetDetayYukle();}
       if(g==="ana") anaYukle();
       if(g==="rozet"){ rozetYukle(); if(tumIstatistik) seviyeCiz(); }
       if(g==="ekip"){ birKezBaslat("ekip", ekipDinle); ekipYoklamaCiz(); ekipYoklamaYukle(); ekipOzetYukle(); }
@@ -11872,9 +12229,8 @@ document.addEventListener("DOMContentLoaded", ()=>{
       if(g==="maaslar") maaslarListCiz();
       if(g==="notlar") birKezBaslat("notlar", notlariDinle);
       if(g==="odemeler") birKezBaslat("beklenen", beklenenDinle);
-      if(g!=="arac" && sesAkis) sesDurdur();
-      if(g!=="arac" && oyun){ oyun.bitti = true; oyun = null; const oa=$("#oyun-alan"); if(oa) oa.classList.add("gizli"); }
-      if(g!=="arac" && teraziAcik){ teraziAcik = false; window.removeEventListener("deviceorientation", teraziDinle); const ta=$("#terazi-alan"); if(ta) ta.classList.add("gizli"); }
+      if(g!=="arac")araclariDurdur();
+      if(g!=="ana")kutlamayiBitir();
       if(g==="arama"){
         /* ARAMA ÖNBELLEĞİ (0.0.9.4)
            Arama, `tumGirdilerQS` ve `tumOdemelerQS` önbelleklerinden okuyor
@@ -11884,7 +12240,9 @@ document.addEventListener("DOMContentLoaded", ()=>{
            alıyor ve "kaydım yok" sanıyordu — sessiz bir hata.
            Artık ekran açılırken dinleyici tetikleniyor. */
         try{ tumVeriDinle(); }catch(e){}
-        setTimeout(()=>{ const k=$("#arama-kutu"); if(k) k.focus(); }, 150);
+        setTimeout(()=>{
+          if(aktifGoruntu==="arama"&&!$("#pin-ekran").classList.contains("acik"))$("#arama-kutu")?.focus();
+        },150);
       }
       if(g==="ayarlar"){
         const cs = $("#cihaz-sayi");
@@ -12113,6 +12471,7 @@ document.addEventListener("DOMContentLoaded", ()=>{
     const q = $("#video-ara").value.trim();
     if(q) videoAra(q); else toast("Ne aramak istediğini yaz kanka 🔎");
   });
+  $("#video-ara").addEventListener("input",videoAramayiBirak);
   $("#video-ara").addEventListener("keydown", e=>{
     if(e.key === "Enter"){ e.preventDefault(); $("#btn-video-ara").click(); }
   });
@@ -12222,15 +12581,12 @@ document.addEventListener("DOMContentLoaded", ()=>{
 
   /* Bugünü işle */
   $("#btn-bugun").addEventListener("click", ()=>{
-    const b = new Date();
-    if(b.getFullYear()!==aktifYil || b.getMonth()!==aktifAy){
-      aktifYil=b.getFullYear(); aktifAy=b.getMonth(); ayiYukle();
-    }
-    modalAc(tarihId(b));
+    modalAc(tarihId(new Date()));
   });
 
   /* Modal */
   $("#modal-perde").addEventListener("click", ()=>{
+    if($("#ay-detay-modal").classList.contains("acik"))ayDetayKapat();
     modalKapat();
     $("#toplu-modal").classList.remove("acik");
     $("#kur-modal").classList.remove("acik");
@@ -12377,7 +12733,7 @@ document.addEventListener("DOMContentLoaded", ()=>{
   });
   $("#btn-gun-kaydet").addEventListener("click", async ()=>{
     const form=gunFormu, tarih=modalTarih;
-    if(!tarih || !form || form.uid!==kullanici?.uid || bekleyenGunler.has(form.key))return;
+    if(!tarih || !gunFormuEtkin(form) || form.fotoBekle || form.konumBekle || bekleyenGunler.has(form.key))return;
     if(form.pending){toast("Önce taslağı aç veya sil.");return;}
     if(ayKilitli(modalTarih)){ toast("Bu ay kilitli 🔒 Hesap özetinden açabilirsin"); return; }
 
@@ -12394,7 +12750,7 @@ document.addEventListener("DOMContentLoaded", ()=>{
        yönlendirme olurdu çünkü mesai yevmiyeden hesaplanıyor.
        Yeni kontrol: yevmiye girili mi? */
     const yazilanMesai = (sayi($("#mesai-saat").value, true)||0) + (sayi($("#gun-gece-mesai").value, true)||0);
-    if(yazilanMesai > 0 && !(Number(ayarlar.yevmiye) > 0)){
+    if(yazilanMesai > 0 && !(Number(guncelOranlar($("#gun-santiye-sec").value||"",modalTarih).uYevmiye) > 0)){
       const git = confirm(
         "Mesai yazdın ama GÜNLÜK YEVMİYEN girili değil.\n\n" +
         "Mesai, yevmiye üzerinden hesaplanıyor — bu hâliyle kaydedersen 0 ₺ sayılır.\n\n" +
@@ -12423,8 +12779,7 @@ document.addEventListener("DOMContentLoaded", ()=>{
         return;
       }
     }
-    const onceki = girdiler[modalTarih] ? {...girdiler[modalTarih]} : null;
-    let silinenGunFoto = null;   /* fotoğraf kaldırıldıysa geri alma için */
+    const onceki=form.ilkKayit;
     const secId = $("#gun-santiye-sec").value || "";
     const s = (ayarlar.santiyeler||[]).find(x=>x.id===secId);
     const saatlikMod = ayarlar.calismaTipi==="saatlik";
@@ -12468,80 +12823,48 @@ document.addEventListener("DOMContentLoaded", ()=>{
     }
     taslakGuncelle();
     if(form.sekmeCakisma){toast("Taslak başka sekmede değişti. Gün kaydını yeniden aç.");return;}
-    const ref=kokRef(), foto=modalFoto, kayitRaw=form.raw;
-    bekleyenGunler.add(form.key); $("#btn-gun-kaydet").disabled=true; $("#btn-gun-sil").disabled=true;
+    const kayitRaw=form.raw;
+    const foto=modalFoto===undefined ? undefined : modalFoto ? {veri:modalFoto,guncelleme:veri.guncelleme} : null;
+    veri.duzenlemeId=kokRef().collection("girdiler").doc().id;
+    bekleyenGunler.add(form.key);gunDugmeleriniYenile(form);
     try{
-      await ref.collection("girdiler").doc(tarih).set(veri);
+      const geriAl=await gunBelgesiniYaz({uid:form.uid,id:tarih,beklenen:onceki,yeni:veri,foto});
       titret(25);
-      if(typeof foto === "string" && foto){
-        try{ await ref.collection("fotolar").doc(tarih).set({veri: foto, guncelleme: firebase.firestore.FieldValue.serverTimestamp()}); }
-        catch(fe){ toast("Gün kaydedildi ama fotoğraf kaydedilemedi 😕"); }
-      }else if(foto === ""){
-        /* Kullanıcı fotoğrafı kaldırdı. Silmeden ÖNCE yedekle ki "GERİ AL"
-           onu da geri getirebilsin — eskiden yedeklenmiyordu ve geri alma
-           fotoğrafı kurtaramıyordu (0.1.0.7). */
-        try{
-          const fd = await ref.collection("fotolar").doc(tarih).get();
-          if(fd.exists) silinenGunFoto = fd.data();
-        }catch(e){ try{ hataKaydet("gunFotoKaydetYedek", e); }catch(_){} }
-        ref.collection("fotolar").doc(tarih).delete().catch(()=>{});
-      }
       taslakSil(form.key,kayitRaw);
       if(gunFormu!==form || form.uid!==kullanici?.uid || form.raw!==kayitRaw || !$("#gun-modal").classList.contains("acik"))return;
       gunFormu=null;
       try{ localStorage.setItem("sonSantiye", secId); }catch(e){}
       tik();
-      modalKapat(); toastGeriAl("Gün kaydedildi ✅", {id:tarih, onceki, foto:silinenGunFoto});
+      modalKapat(); toastGeriAl("Gün kaydedildi ✅", geriAl);
       /* ✨ Görsel onay: ortada kısa bir tik damgası + takvimde o hücreyi vurgula.
          Vurgulama takvim yeniden çizildikten sonra çalışmalı, bu yüzden
          gunHucreVurgula içinde requestAnimationFrame ile bir kare bekleniyor. */
       kayitTikGoster();
       gunHucreVurgula(tarih);
       anaTazele();
-    }catch(e){ hataGoster(e); }
+    }catch(e){if(gunFormu===form && form.uid===kullanici?.uid)gunYazmaHatasi(e,form);}
     finally{
       bekleyenGunler.delete(form.key);
-      if(gunFormu?.key===form.key){$("#btn-gun-kaydet").disabled=false;$("#btn-gun-sil").disabled=false;}
+      if(gunFormu?.key===form.key)gunDugmeleriniYenile(gunFormu);
     }
   });
   $("#btn-gun-sil").addEventListener("click", async ()=>{
     const form=gunFormu, tarih=modalTarih;
-    if(!tarih || !form || form.uid!==kullanici?.uid || bekleyenGunler.has(form.key))return;
+    if(!tarih || !gunFormuEtkin(form) || form.fotoBekle || form.konumBekle || bekleyenGunler.has(form.key))return;
     if(ayKilitli(modalTarih)){ toast("Bu ay kilitli 🔒 Hesap özetinden açabilirsin"); return; }
     if(!confirm("Bu günün kaydını silmek istiyor musun?")) return;
-    const ref=kokRef(), raw=form.raw;
-    bekleyenGunler.add(form.key);$("#btn-gun-kaydet").disabled=true;$("#btn-gun-sil").disabled=true;
+    const raw=form.raw;
+    bekleyenGunler.add(form.key);gunDugmeleriniYenile(form);
     try{
-    const onceki = girdiler[tarih] ? {...girdiler[tarih]} : null;
-    /* Fotoğrafı silmeden ÖNCE belleğe al ki "GERİ AL" onu da geri getirebilsin */
-    let fotoYedek = null;
-    let fotoOkunamadi = false;
-    if(onceki && onceki.foto){
-      try{
-        const fd = await ref.collection("fotolar").doc(tarih).get();
-        if(fd.exists) fotoYedek = fd.data();
-      }catch(e){
-        /* KRİTİK (0.1.0.7): yedek alınamazsa gün YİNE DE siliniyordu ve
-           fotoğraf "GERİ AL" ile kurtarılamıyordu — kalıcı kayıp. */
-        fotoOkunamadi = true;
-        try{ hataKaydet("gunFotoYedek", e); }catch(_){}
-      }
-    }
-    if(fotoOkunamadi){
-      toast("⚠️ Gün fotoğrafı okunamadı — kayıt silinmedi. İnternetini kontrol et.");
-      return;
-    }
-    try{
-      await ref.collection("girdiler").doc(tarih).delete();
-      ref.collection("fotolar").doc(tarih).delete().catch(()=>{});
+      const geriAl=await gunBelgesiniYaz({uid:form.uid,id:tarih,beklenen:form.ilkKayit,yeni:null,foto:null});
       taslakSil(form.key,raw);
       if(gunFormu!==form || form.uid!==kullanici?.uid || form.raw!==raw || !$("#gun-modal").classList.contains("acik"))return;
-      gunFormu=null;modalKapat(); toastGeriAl("Kayıt silindi", {id:tarih, onceki, foto:fotoYedek});
+      gunFormu=null;modalKapat(); toastGeriAl("Kayıt silindi", geriAl);
       anaTazele();
-    }catch(e){ hataGoster(e); }
-    }finally{
+    }catch(e){if(gunFormu===form && form.uid===kullanici?.uid)gunYazmaHatasi(e,form);}
+    finally{
       bekleyenGunler.delete(form.key);
-      if(gunFormu?.key===form.key){$("#btn-gun-kaydet").disabled=false;$("#btn-gun-sil").disabled=false;}
+      if(gunFormu?.key===form.key)gunDugmeleriniYenile(gunFormu);
     }
   });
 
@@ -12668,7 +12991,7 @@ document.addEventListener("DOMContentLoaded", ()=>{
       return "🔮 Her gün çalışırsan " + AYLAR[simdi.getMonth()] + " sonunda ≈ " + paraFmt(tah) +
              " hakediş yaparsın (" + kalanIs + " iş günü kaldı).";
     }
-    if(ic("izin","tatil hakkı"))
+    if(ic("izin","tatil hakkı") && !/^bug[uü]n izinli(?:yim|ydim)[.!]?$/i.test(ham.trim().toLocaleLowerCase("tr")))
       return ayarlar.iseGiris
         ? "İzin hesabın Araçlar sayfasında hazır duruyor " + ad + " — kıdemine göre hakkını ve kalanını orada görürsün 🏖️"
         : "İşe giriş tarihini Ayarlar'a girersen yıllık izin hakkını hesaplarım 🏖️";
@@ -12722,10 +13045,12 @@ document.addEventListener("DOMContentLoaded", ()=>{
            Gün penceresi bugün için açılır; durum/mesai önceden doldurulur. Yalnızca çalışılmayan
            günler ("gelmedim", "izinliyim") doğrudan işlenir. */
         if(gunCalisildiMi({durum: komut.durum, mesai: komut.mesai})){
-          setTimeout(()=>{
+          const uid=kullanici?.uid, secim=aySecimSirasi;
+          setTimeout(async()=>{
             try{
+              if(uid!==kullanici?.uid || secim!==aySecimSirasi)return;
               $("#asistan-panel").classList.add("gizli");
-              modalAc(bugunId2);
+              if(!await modalAc(bugunId2) || girdiler[bugunId2])return;
               modalDurum = komut.durum; durumButonYenile();
               if(komut.mesai > 0){ $("#mesai-saat").value = 0; $("#gun-mesai-saatlik").value = Math.min(SINIR.mesaiSaat, komut.mesai); }
               modalKazancGuncelle();
@@ -12744,7 +13069,13 @@ document.addEventListener("DOMContentLoaded", ()=>{
           if(ayarlar.calismaTipi === "saatlik" && komut.durum === "tam"){
             veri.durum = "saatlik"; veri.saat = ayarlar.gunlukSaat||8;
           }
-          await kokRef().collection("girdiler").doc(bugunId2).set(veri);
+          if(ayKilitli(bugunId2))return "Bu ay kilitli. Kayıt eklemek için önce ayın kilidini aç.";
+          const hedef=kokRef().collection("girdiler").doc(bugunId2);
+          const eklendi=await db.runTransaction(async tx=>{
+            if((await tx.get(hedef)).exists)return false;
+            tx.set(hedef,veri);return true;
+          });
+          if(!eklendi)return "Bugün için zaten bir kayıt var. Düzenlemek için takvimden günü aç.";
           anaTazele();
           const e3 = {tam:"tam yevmiye ✅", yarim:"yarım yevmiye 🌗", gelmedi:"gelmedin 🚫", izin:"izinli 🏖️", saatlik:"saatlik ⏱️"};
           return "İşledim usta! Bugün: " + (e3[veri.durum]||veri.durum) +
@@ -12796,30 +13127,50 @@ document.addEventListener("DOMContentLoaded", ()=>{
     ]);
   }
   /* Panel akışı */
-  let asistanIlkAcilis = true;
-  function asistanMesaj(kim, metin, yazarak){
-    const kap = $("#asistan-mesajlar");
-    const d = document.createElement("div");
-    d.className = "a-msg " + kim;
-    kap.appendChild(d);
-    if(yazarak && !AZ_HAREKET){
-      let i = 0;
-      const yaz = ()=>{
-        d.textContent = metin.slice(0, ++i);
-        kap.scrollTop = kap.scrollHeight;
-        if(i < metin.length) setTimeout(yaz, 14);
-      };
-      yaz();
-    }else{
-      d.textContent = metin;
-      kap.scrollTop = kap.scrollHeight;
+  let asistanIlkAcilis=true,asistanSirasi=0;
+  const metinler=new Map();
+  let yaziKaresi=0;
+  function yaziCiz(t){
+    yaziKaresi=0;
+    const alan=$("#asistan-mesajlar"),pasif=document.hidden || hareketTercihi.matches || $("#asistan-panel").classList.contains("gizli") || $("#pin-ekran").classList.contains("acik");
+    const sonda=!pasif && alan.scrollHeight-alan.scrollTop-alan.clientHeight<48;
+    for(const [el,a] of metinler){
+      if(!el.isConnected){metinler.delete(el);continue;}
+      const miktar=pasif?a.harf.length:Math.max(1,Math.floor((t-a.bas)/14));
+      if(miktar>=a.harf.length){el.textContent=a.metin;metinler.delete(el);}
+      else if(miktar!==a.i){el.textContent=a.harf.slice(0,miktar).join("");a.i=miktar;}
     }
+    if(sonda)alan.scrollTop=alan.scrollHeight;
+    if(metinler.size)yaziKaresi=requestAnimationFrame(yaziCiz);
+  }
+  function yaziBitir(){
+    cancelAnimationFrame(yaziKaresi);yaziKaresi=0;
+    for(const [el,a] of metinler)el.textContent=a.metin;
+    metinler.clear();
+  }
+  document.addEventListener("visibilitychange",()=>{if(document.hidden)yaziBitir();});
+  document.addEventListener("kasa-aciliyor",()=>{yaziBitir();$("#asistan-panel").classList.add("gizli");});
+  document.addEventListener("oturum-temizle",()=>{++asistanSirasi;yaziBitir();asistanIlkAcilis=true;});
+  function asistanMesaj(kim,metin,yazarak){
+    const kap=$("#asistan-mesajlar"),d=document.createElement("div");
+    d.className="a-msg "+kim;kap.appendChild(d);
+    metin=String(metin??"");
+    if(yazarak && !hareketTercihi.matches && !document.hidden && !$("#asistan-panel").classList.contains("gizli")){
+      metinler.set(d,{harf:Array.from(metin),metin,bas:performance.now(),i:0});
+      if(!yaziKaresi)yaziKaresi=requestAnimationFrame(yaziCiz);
+    }else d.textContent=metin;
+    kap.scrollTop=kap.scrollHeight;
   }
   async function asistanSor(soru){
-    if(!soru) return;
-    asistanMesaj("ben", soru, false);
-    const cevap = await asistanCevap(soru);
-    asistanMesaj("bot", cevap, true);
+    if(!soru || !kullanici)return;
+    const uid=kullanici.uid,sira=asistanSirasi;
+    asistanMesaj("ben",soru,false);
+    try{
+      const cevap=await asistanCevap(soru);
+      if(uid===kullanici?.uid&&sira===asistanSirasi)asistanMesaj("bot",cevap,true);
+    }catch{
+      if(uid===kullanici?.uid&&sira===asistanSirasi)asistanMesaj("bot","Yanıt alınamadı. Tekrar deneyebilirsin.",false);
+    }
   }
   $("#asistan").addEventListener("click", ()=>{
     geriKaydet();
@@ -12838,7 +13189,7 @@ document.addEventListener("DOMContentLoaded", ()=>{
       });
     }
   });
-  $("#asistan-kapat").addEventListener("click", ()=> $("#asistan-panel").classList.add("gizli"));
+  $("#asistan-kapat").addEventListener("click",()=>{yaziBitir();$("#asistan-panel").classList.add("gizli");});
   $("#asistan-gonder").addEventListener("click", ()=>{
     const g = $("#asistan-soru");
     const soru = g.value.trim(); g.value = "";
@@ -12851,23 +13202,28 @@ document.addEventListener("DOMContentLoaded", ()=>{
   /* İş fotoğrafı olayları */
   $("#btn-foto-ekle").addEventListener("click", ()=> $("#gun-foto-sec").click());
   $("#gun-foto-sec").addEventListener("change", async e=>{
-    const dosya = e.target.files && e.target.files[0];
-    e.target.value = "";
+    const dosya=e.target.files?.[0];e.target.value="";
     const form=gunFormu;
-    if(!dosya || !form) return;
+    if(!dosya || !gunFormuEtkin(form) || bekleyenGunler.has(form.key))return;
+    const istek=form.fotoBekle={};gunDugmeleriniYenile(form);
     $("#gun-foto-durum").textContent = "Fotoğraf küçültülüyor...";
     try{
-      const url = await fotoSikistir(dosya);
-      if(gunFormu!==form || !$("#gun-modal").classList.contains("acik"))return;
+      const url=await zamanAsimli(fotoSikistir(dosya),30000);
+      if(!url)throw Error("işlem zaman aşımına uğradı");
+      if(!gunFormuEtkin(form) || form.fotoBekle!==istek)return;
       modalFoto = url;
       fotoOnizleGoster(url);
       $("#gun-foto-durum").textContent = "👍 Kaydet'e basınca fotoğraf da kaydedilir";
     }catch(err){
-      if(gunFormu!==form || !$("#gun-modal").classList.contains("acik"))return;
+      if(!gunFormuEtkin(form) || form.fotoBekle!==istek)return;
       $("#gun-foto-durum").textContent = "Fotoğraf eklenemedi" + (err && err.message ? " ("+err.message+")" : "") + ", başka fotoğraf dene";
+    }finally{
+      if(form.fotoBekle===istek){form.fotoBekle=null;gunDugmeleriniYenile(form);}
     }
   });
   $("#btn-foto-sil").addEventListener("click", ()=>{
+    if(!gunFormuEtkin(gunFormu)||bekleyenGunler.has(gunFormu.key))return;
+    gunFormu.fotoBekle=null;gunDugmeleriniYenile(gunFormu);
     modalFoto = "";
     $("#gun-foto-onizle").classList.add("gizli");
     $("#btn-foto-sil").classList.add("gizli");
@@ -12922,7 +13278,7 @@ document.addEventListener("DOMContentLoaded", ()=>{
   $("#rapor-kapat").addEventListener("click",raporOnizlemeyiKapat);
   kontrol.addEventListener("cancel",e=>{e.preventDefault();raporOnizlemeyiKapat();});
   kontrol.querySelectorAll("[data-rapor-donemi]").forEach(b=>b.addEventListener("click",()=>raporDonemiGoster(b.dataset.raporDonemi)));
-  $("#rapor-tekrar").addEventListener("click",()=>{if(raporOturumu)raporDonemiGoster(raporOturumu.secim);});
+  $("#rapor-tekrar").addEventListener("click",()=>{if(!raporOturumu)return;if(raporOturumu.ayBekliyor && ayOkumaHatasi)ayiYukle();raporDonemiGoster(raporOturumu.secim);});
   $("#rapor-paylas").addEventListener("click",()=>{
     const b=raporOturumu?.belge;
     if(b?.blob)pdfDosyaPaylas(b.blob,b.ad,"Puantaj · "+b.baslik).catch(()=>toast("PDF paylaşımı tamamlanamadı."));
@@ -12959,7 +13315,7 @@ document.addEventListener("DOMContentLoaded", ()=>{
   $("#donem-wp").addEventListener("click", ()=>{
     $("#modal-perde").classList.remove("acik");
     $("#donem-modal").classList.remove("acik");
-    if(donemMod==="pdf") pdfPaylas(null,null);   /* PDF modundayken gerçek PDF DOSYASI paylaşılır */
+    if(donemMod==="pdf") pdfPaylas(null,null).catch(e=>hataGoster(e,"PDF"));   /* PDF modundayken gerçek PDF DOSYASI paylaşılır */
     else raporPaylas(null,null);                  /* diğer modlarda kısa metin özeti paylaşılır */
   });
 
@@ -13177,10 +13533,16 @@ document.addEventListener("DOMContentLoaded", ()=>{
     try{ const p=localStorage.getItem("pin"); return /^\d{6}$/.test(p||"") ? p : null; }
     catch(e){return null;}
   };
-  const pinKayitGecerli = v => !!(v && v.version===PIN_TUR &&
-    typeof v.hash==="string" && /^[A-Za-z0-9+/=]{40,60}$/.test(v.hash) &&
-    typeof v.salt==="string" && /^[A-Za-z0-9+/=]{16,48}$/.test(v.salt) &&
-    Number.isInteger(v.iterations) && v.iterations>=100000 && v.iterations<=1000000);
+  function pinKayitGecerli(v){
+    if(!v || v.version!==PIN_TUR || !Number.isInteger(v.iterations) ||
+       v.iterations<100000 || v.iterations>1000000 || typeof v.hash!=="string" ||
+       typeof v.salt!=="string" || v.hash.length>60 || v.salt.length>48)return false;
+    try{
+      const salt=pinB64Coz(v.salt);
+      return pinB64Coz(v.hash).length===32 && (salt.length===16 ||
+        (salt.length===20 && dortluBaslik.every((n,i)=>salt[i]===n)));
+    }catch{return false;}
+  }
   const pinVeriKaydet = v =>{try{ localStorage.setItem(pinAnahtari(), JSON.stringify(v)); }catch(e){} };
   const pinVeriOku = ()=>{
     try{ const o=JSON.parse(localStorage.getItem(pinAnahtari())||"null"); return pinKayitGecerli(o)?o:null; }
@@ -13207,9 +13569,10 @@ document.addEventListener("DOMContentLoaded", ()=>{
   }
   async function pinDogruMu(girilen){
     if(pinKasasiKaydi){
-      const h=await pinTurev(girilen,pinKasasiKaydi.salt,pinKasasiKaydi.iterations);
+      const kasa=pinKasasiKaydi;
+      const h=await pinTurev(girilen,kasa.salt,kasa.iterations);
       /* Sabit süreli bayt karşılaştırması. */
-      let fark=0; const a=pinB64Coz(h), b=pinB64Coz(pinKasasiKaydi.hash);
+      let fark=0; const a=pinB64Coz(h), b=pinB64Coz(kasa.hash);
       if(a.length!==b.length) return false;
       for(let i=0;i<a.length;i++) fark|=a[i]^b[i];
       return fark===0;
@@ -13291,10 +13654,12 @@ document.addEventListener("DOMContentLoaded", ()=>{
     }else if(sunucuOkundu && eski){
       /* ESKİ SÜRÜMDEN GEÇİŞ: mevcut PIN aynen korunur; kayıtlara dokunulmaz. */
       try{
-        pinKasasiKaydi={...await pinYeniKayit(eski),pending:true};
+        const goc={...await pinYeniKayit(eski),pending:true};
+        if(istekNo!==pinKontrolKodu || kullanici?.uid!==uid)return;
+        pinKasasiKaydi=goc;
         pinVeriKaydet(pinKasasiKaydi);
         pinBulutaYaz(pinKasasiKaydi);
-      }catch(e){pinKasasiKaydi=null;pinDurumYaz("⚠️ Eski PIN korunuyor","uyari");}
+      }catch(e){if(istekNo!==pinKontrolKodu || kullanici?.uid!==uid)return;pinKasasiKaydi=null;pinDurumYaz("⚠️ Eski PIN korunuyor","uyari");}
     }else if(sunucuOkundu){
       pinKasasiKaydi=null;
       if(yerel) try{localStorage.removeItem(pinAnahtari());}catch(e){}
@@ -13326,7 +13691,17 @@ document.addEventListener("DOMContentLoaded", ()=>{
     }
     pinGirisModu(degistirMi);
   }
+  let kurtarmaSirasi=0;
+  function pinGecisiniTemizle(){
+    clearTimeout(pinZaman);++kurtarmaSirasi;
+    $("#pin-noktalar").classList.remove("basarili","titre");
+    $("#pin-kurtarma").classList.add("gizli");
+    $("#pin-kurtarma-sifre").value="";
+    $("#pin-kurtarma-onay").disabled=false;
+  }
   window.pinEkraniHazirla = function(degistirMi){
+    if(!kullanici)return;
+    pinGecisiniTemizle();
     pinDegistiriliyor=!!degistirMi;
     const istekNo=++pinKontrolKodu;
     pinGirilen="";pinIlkGiris="";pinIslemde=false;pinModu="bekle";
@@ -13334,7 +13709,8 @@ document.addEventListener("DOMContentLoaded", ()=>{
     const selam=saat<6?"İyi geceler,":saat<12?"Günaydın,":saat<18?"İyi günler,":"İyi akşamlar,";
     const ad=(kullanici&&kullanici.displayName)||"";
     $("#ekran-uygulama").inert=true;
-    $("#pin-eposta").textContent=kullanici?.email||"";
+    const posta=kullanici?.email||"";
+    $("#pin-eposta").textContent=posta?posta.slice(0,1)+"•••@•••":"";
     $("#pin-selam").textContent=selam;
     $("#pin-baslik-ad").textContent=ad||"Defterim";
     if(ayarlar&&ayarlar.profilFoto){
@@ -13363,21 +13739,28 @@ document.addEventListener("DOMContentLoaded", ()=>{
   window.pinEkraniIptal=function(){
     ++pinKontrolKodu;pinGirilen="";pinIlkGiris="";pinIslemde=false;pinModu="bekle";
     pinKurtarmaIzinliUid=null;pinKasasiKaydi=null;yeniKayitPin=null;
-    $("#pin-noktalar").classList.remove("basarili","titre");$("#pin-kurtarma-sifre").value="";
+    pinGecisiniTemizle();
     $("#ekran-uygulama").inert=false;girisGorunumu("giris");
-    $("#pin-ekran").classList.remove("acik","kapaniyor");
-    $("#pin-kurtarma").classList.add("gizli");
+    $("#pin-ekran").classList.remove("acik","kapaniyor");pinNoktalariCiz();
   };
-  $("#btn-pin-yeniden-dene").addEventListener("click",()=>window.pinEkraniHazirla());
-  $("#btn-pin-hesap-degistir").addEventListener("click",async()=>{
-    window.pinEkraniIptal();
-    try{await auth.signOut();}catch(e){
-      $("#pin-hata").textContent="Hesaptan çıkış yapılamadı: bağlantını kontrol et.";
-      document.dispatchEvent(new Event("kasa-aciliyor"));
-    $("#pin-ekran").classList.add("acik");
-    }
+  $("#btn-pin-yeniden-dene").addEventListener("click",()=>{
+    if(!pinIslemde && ekranAcik() && !$("#pin-noktalar").classList.contains("basarili"))
+      window.pinEkraniHazirla(pinDegistiriliyor);
   });
-  const pinNoktalariCiz=()=>kasaGorseli(pinGirilen,pinHaneSayisi());
+  $("#btn-pin-hesap-degistir").addEventListener("click",async e=>{
+    const btn=e.currentTarget,uid=kullanici?.uid;
+    if(!uid||btn.disabled)return;
+    btn.disabled=true;
+    // Çıkış kesinleşene kadar kasayı kapatma.
+    ++pinKontrolKodu;pinGecisiniTemizle();pinModu="bekle";pinIslemde=true;
+    pinGirilen=pinIlkGiris="";pinNoktalariCiz();$("#pin-ekran").classList.remove("kapaniyor");
+    try{await auth.signOut();}catch{
+      if(kullanici?.uid!==uid)return;
+      window.pinEkraniHazirla(pinDegistiriliyor);
+      $("#pin-hata").textContent="Hesaptan çıkış yapılamadı. Bağlantını kontrol et.";
+    }finally{btn.disabled=false;}
+  });
+  const pinNoktalariCiz=()=>kasaGorseli(pinGirilen.length,pinHaneSayisi());
   const pinBasariKapat=()=>{
     const kod=pinKontrolKodu;
     const ekran=$("#pin-ekran"), noktalar=$("#pin-noktalar");
@@ -13461,6 +13844,7 @@ document.addEventListener("DOMContentLoaded", ()=>{
         }
       }
     }catch(e){
+      if(requestId!==pinKontrolKodu || kullanici?.uid!==uid)return;
       $("#pin-hata").textContent=e.message||"PIN işlemi başarısız; hiçbir kayıt silinmedi";
       pinGirilen="";pinNoktalariCiz();
     }finally{if(requestId===pinKontrolKodu)pinIslemde=false;}
@@ -13550,7 +13934,8 @@ document.addEventListener("DOMContentLoaded", ()=>{
   }
   async function biyoDene(){
     const saved=biyoKayitOku(),uid=kullanici?.uid,attempt=pinKontrolKodu;
-    if(!saved || pinModu!=="gir" || pinIslemde)return;
+    if(!saved || pinModu!=="gir" || !pinUygun())return;
+    pinSil(true);
     pinIslemde=true;
     try{
       const challenge=crypto.getRandomValues(new Uint8Array(32));
@@ -13584,12 +13969,16 @@ document.addEventListener("DOMContentLoaded", ()=>{
      hesap parolasını yeniden doğruladıktan sonra SADECE PIN kasası sıfırlanır.
      Puantaj, ödeme, PDF, profil ve diğer tüm koleksiyonlar aynen kalır. */
   $("#btn-pin-unuttum").addEventListener("click",()=>{
+    if(pinIslemde || !ekranAcik() || $("#pin-noktalar").classList.contains("basarili"))return;
+    if(pinModu!=="bekle" && !pinUygun())return;
+    pinSil(true);++kurtarmaSirasi;
     $("#pin-kurtarma").classList.remove("gizli");
     $("#pin-kurtarma-sifre").value="";
     $("#pin-kurtarma-hata").textContent="";
     $("#pin-kurtarma-sifre").focus();
   });
   $("#pin-kurtarma-vazgec").addEventListener("click",()=>{
+    ++kurtarmaSirasi;$("#pin-kurtarma-onay").disabled=false;
     $("#pin-kurtarma").classList.add("gizli");$("#pin-kurtarma-sifre").value="";
   });
   $("#pin-kurtarma-form").addEventListener("submit",async e=>{
@@ -13597,12 +13986,14 @@ document.addEventListener("DOMContentLoaded", ()=>{
     const sifre=$("#pin-kurtarma-sifre").value;
     const btn=$("#pin-kurtarma-onay");
     if(!kullanici?.email || !sifre){$("#pin-kurtarma-hata").textContent="E-posta hesabının parolasını gir.";return;}
+    if(btn.disabled||$("#pin-kurtarma").classList.contains("gizli"))return;
+    const sira=++kurtarmaSirasi;
     btn.disabled=true;$("#pin-kurtarma-hata").textContent="Parola doğrulanıyor…";
     const uid=kullanici.uid;
     try{
       const credential=firebase.auth.EmailAuthProvider.credential(kullanici.email,sifre);
       await kullanici.reauthenticateWithCredential(credential);
-      if(!kullanici || kullanici.uid!==uid) return;
+      if(sira!==kurtarmaSirasi || kullanici?.uid!==uid)return;
       sifreOnayliUid=uid;
       /* Firebase erişim hatasında PIN kasasını silmeye zorlamak kullanıcıyı
          kilitler. Tam parola doğrulaması sonrası yeni PIN yerelde kurulabilir;
@@ -13613,10 +14004,11 @@ document.addEventListener("DOMContentLoaded", ()=>{
       toast("🔒 PIN sıfırlandı; yeni PIN oluşturabilirsin");
       window.pinEkraniHazirla();
     }catch(e){
+      if(sira!==kurtarmaSirasi || kullanici?.uid!==uid)return;
       $("#pin-kurtarma-hata").textContent=e.code==="auth/wrong-password"||e.code==="auth/invalid-credential"?
         "Parola yanlış. PIN veya puantaj verileri değiştirilmedi.":
         "İşlem tamamlanamadı. İnterneti ve Firebase PIN kurallarını kontrol et.";
-    }finally{btn.disabled=false;}
+    }finally{if(sira===kurtarmaSirasi)btn.disabled=false;}
   });
 
   /* ---- Cüzdan tarihi varsayılanı ---- */
@@ -13685,7 +14077,8 @@ document.addEventListener("DOMContentLoaded", ()=>{
        hızlı çift tıklamaya karşı düğme geçici olarak kapatılıyor. */
     const btn = $("#btn-masraf-ekle");
     if(btn.disabled) return;
-    btn.disabled = true;
+    const nesil=maliOturum;
+    masrafEki.kilitle(true);
     try{
       const veri = {
         tarih, tutar,
@@ -13694,14 +14087,10 @@ document.addEventListener("DOMContentLoaded", ()=>{
         odendi: false,
         olusturma: firebase.firestore.FieldValue.serverTimestamp()
       };
-      if(masrafFoto) veri.fisli = true;   /* listeye sadece bayrak; fotoğraf ayrı bölmede */
-      const ref = await kokRef().collection("masraflar").add(veri);
-      if(masrafFoto){
-        try{ await kokRef().collection("fisler").doc(ref.id).set({veri: masrafFoto}); }
-        catch(fe){ toast("Masraf kaydedildi ama fiş fotoğrafı yüklenemedi 😕"); }
-      }
-      masrafFoto = null;
-      $("#masraf-foto-onizle").classList.add("gizli");
+      if(masrafEki.foto)veri.fisli=true;
+      await maliKayitYaz("masraflar",veri,"fisler",masrafEki.foto);
+      if(nesil!==maliOturum)return;
+      masrafEki.temizle();
       $("#masraf-tutar").value=""; $("#masraf-aciklama").value="";
       const t2 = new Date(tarih+"T12:00:00");
       if(t2.getFullYear()!==aktifYil || t2.getMonth()!==aktifAy){
@@ -13711,36 +14100,18 @@ document.addEventListener("DOMContentLoaded", ()=>{
       }else{
         toast("Masraf kaydedildi 🧾 Hesabına alacak olarak eklendi");
       }
-    }catch(e){ hataGoster(e); }
-    finally{ btn.disabled = false; }
+    }catch(e){if(nesil===maliOturum)hataGoster(e);}
+    finally{if(nesil===maliOturum)masrafEki.kilitle(false);}
   });
-  let masrafFoto = null;
-  $("#btn-masraf-foto").addEventListener("click", ()=> $("#masraf-foto-sec").click());
-  $("#masraf-foto-sec").addEventListener("change", async e=>{
-    const dosya = e.target.files && e.target.files[0];
-    e.target.value = "";
-    if(!dosya) return;
-    toast("Fiş küçültülüyor...");
-    try{
-      masrafFoto = await fotoSikistir(dosya);
-      const im = $("#masraf-foto-onizle");
-      im.src = masrafFoto; im.classList.remove("gizli");
-      toast("Fiş hazır, Kaydet'e bas 🧾");
-      $("#masraf-ocr-oneriler").innerHTML = ""; $("#masraf-ocr-durum").textContent = "";
-      /* Fiş okuma düğmesi artık HER ZAMAN gösteriliyor.
-         Eskiden `window.Tesseract` varsa gösteriliyordu; kütüphane açılışta
-         yükleniyordu ve hep hazırdı. Artık talep üzerine yüklendiği için
-         (0.0.9.2) bu kontrol düğmeyi kalıcı olarak gizlerdi.
-         Kütüphane, düğmeye basıldığında yükleniyor. */
-      $("#btn-masraf-ocr").classList.remove("gizli");
-    }catch(err){ toast("Fotoğraf eklenemedi, başka dene"); }
-  });
+  masrafEki=maliEkKur(true);
 
   /* ---- 🔍 Fişten tutar okuma (DENEYSEL): sadece ÖNERİ üretir, hiçbir zaman
      otomatik doldurmaz/kaydetmez — kullanıcı önerilen rakamlardan birine
      dokunursa tutar alanına yazılır, yanlış okursa hiçbir şeye dokunmadan
      elle yazmaya devam edebilir. */
   $("#btn-masraf-ocr").addEventListener("click", async ()=>{
+    const sira=masrafEki.sira;
+    if(!masrafEki.foto||masrafEki.yaziyor)return;
     /* Fiş okuma kütüphanesi ilk kullanımda yükleniyor (~250 KB) */
     if(typeof Tesseract === "undefined"){
       toast("Fiş okuyucu hazırlanıyor... 📄");
@@ -13749,13 +14120,14 @@ document.addEventListener("DOMContentLoaded", ()=>{
         toast("Fiş okuyucu yüklenemedi — internetini kontrol et 📡"); return;
       }
     }
-    if(!window.Tesseract || !masrafFoto) return;
+    if(sira!==masrafEki.sira||!window.Tesseract||!masrafEki.foto||$("#btn-masraf-ocr").disabled)return;
     const durum = $("#masraf-ocr-durum"), oneriler = $("#masraf-ocr-oneriler");
     oneriler.innerHTML = "";
     durum.textContent = "🔍 Fiş okunuyor, biraz sürebilir...";
     $("#btn-masraf-ocr").disabled = true;
     try{
-      const sonuc = await Tesseract.recognize(masrafFoto, "tur+eng");
+      const sonuc=await Tesseract.recognize(masrafEki.foto,"tur+eng");
+      if(sira!==masrafEki.sira)return;
       const metin = (sonuc && sonuc.data && sonuc.data.text) || "";
       /* Fiş üzerindeki, para tutarına benzeyen sayıları (1.234,56 / 350 / 45,00 gibi)
          yakalayıp tekilleştiriyoruz — hangisinin "toplam" olduğunu tahmin etmeye
@@ -13777,9 +14149,9 @@ document.addEventListener("DOMContentLoaded", ()=>{
         });
       }
     }catch(e){
-      durum.textContent = "Fiş okunamadı (deneysel özellik) — elle yazabilirsin.";
+      if(sira===masrafEki.sira)durum.textContent = "Fiş okunamadı (deneysel özellik) — elle yazabilirsin.";
     }finally{
-      $("#btn-masraf-ocr").disabled = false;
+      if(sira===masrafEki.sira)$("#btn-masraf-ocr").disabled=false;
     }
   });
 
@@ -13837,28 +14209,34 @@ document.addEventListener("DOMContentLoaded", ()=>{
   });
 
   /* ---- Konum damgası ---- */
-  $("#btn-konum").addEventListener("click", ()=>{
-    if(!navigator.geolocation){ toast("Bu tarayıcı konum desteklemiyor"); return; }
+  $("#btn-konum").addEventListener("click",async()=>{
     const form=gunFormu;
-    const ayniForm=()=>form && form===gunFormu && $("#gun-modal").classList.contains("acik");
-    $("#gun-konum-yazi").textContent = "📡 Konum alınıyor...";
-    navigator.geolocation.getCurrentPosition(async p=>{
-      let adres = p.coords.latitude.toFixed(4)+", "+p.coords.longitude.toFixed(4);
+    if(!gunFormuEtkin(form)||form.konumBekle||bekleyenGunler.has(form.key))return;
+    if(!navigator.geolocation){toast("Bu tarayıcı konum desteklemiyor");return;}
+    form.konumBekle=true;gunDugmeleriniYenile(form);
+    const yazi=$("#gun-konum-yazi");
+    yazi.textContent="📡 Konum alınıyor…";
+    try{
+      const p=await zamanAsimli(new Promise((ok,hata)=>
+        navigator.geolocation.getCurrentPosition(ok,hata,{timeout:10000,enableHighAccuracy:true,maximumAge:0})),12500);
+      if(!gunFormuEtkin(form))return;
+      const {latitude:lat,longitude:lng}=p?.coords||{};
+      if(!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180)throw Error();
+      let adres=lat.toFixed(4)+", "+lng.toFixed(4);
       try{
-        const r = await fetch("https://api.bigdatacloud.net/data/reverse-geocode-client?latitude="+
-          p.coords.latitude+"&longitude="+p.coords.longitude+"&localityLanguage=tr");
-        const d = await r.json();
-        const parca = [d.locality, d.principalSubdivision].filter(Boolean);
-        if(parca.length) adres = parca.join(", ");
-      }catch(e){}
-      if(!ayniForm())return;
-      gunKonum = {adres, lat: Number(p.coords.latitude.toFixed(5)), lng: Number(p.coords.longitude.toFixed(5))};
-      $("#gun-konum-yazi").textContent = "📍 " + adres + " damgalandı (kaydetmeyi unutma)";
-    }, ()=>{
-      if(!ayniForm())return;
-      $("#gun-konum-yazi").textContent = "";
-      toast("Konum alınamadı, izin verdiğinden emin ol");
-    }, {timeout:10000, enableHighAccuracy:true});
+        const konum=await zamanAsimli(turkiyeGpsAdresi(lat,lng),6000);
+        if(konum?.ad)adres=konum.ad;
+      }catch{}
+      if(!gunFormuEtkin(form))return;
+      gunKonum={adres,lat:Number(lat.toFixed(5)),lng:Number(lng.toFixed(5))};
+      yazi.textContent="📍 "+adres+" · Kaydettiğinde güne eklenecek.";
+    }catch{
+      if(!gunFormuEtkin(form))return;
+      yazi.textContent=gunKonum?.adres?"Önceki konum korundu · "+gunKonum.adres:"Konum eklenmedi.";
+      toast("Konum alınamadı. Bağlantıyı ve konum iznini kontrol et.");
+    }finally{
+      form.konumBekle=false;gunDugmeleriniYenile(form);
+    }
   });
 
   /* ---- Kıdem hesaplayıcı ---- */
@@ -14163,16 +14541,6 @@ document.addEventListener("DOMContentLoaded", ()=>{
     }
   }catch(e){}
 
-  /* Gece yarısı: ekran kendiliğinden yeni güne geçsin */
-  let sonGunNo = new Date().getDate();
-  setInterval(()=>{
-    const simdi = new Date();
-    if(simdi.getDate() !== sonGunNo){
-      sonGunNo = simdi.getDate();
-      if(kullanici) hepsiniCiz();
-    }
-  }, 60000);
-
   /* Alt navigasyon */
   $$(".alt-nav [data-nav]").forEach(n=>{
     n.addEventListener("click", ()=>{
@@ -14227,9 +14595,22 @@ document.addEventListener("DOMContentLoaded", ()=>{
 
   /* Gizlilik modu (göz) */
   try{ gizliMod = localStorage.getItem("gizli")==="1"; }catch(e){}
+  $("#btn-goz").setAttribute("aria-pressed",String(gizliMod));
   $("#btn-goz").addEventListener("click", ()=>{
     gizliMod = !gizliMod;
-    if(gizliMod){$("#ana-haftalik-tutar").textContent="••••";pdDugumleriDegistir($("#hafta-dokumu"));}
+    for(const el of document.querySelectorAll("#sirket-bakiye,#ana-haftalik-tutar,#ay-detay-kalan,.deger[data-para]")){
+      sayaciBirak(el);
+      if(gizliMod)el.textContent="•••• ₺";
+      else if(el.dataset.deger!==undefined)el.textContent=paraFmt(Number(el.dataset.deger));
+      delete el.dataset.deger;
+    }
+    if(gizliMod){$("#sirket-alt").textContent="Bu ayki hakediş •••• · Alınan ••••";$("#kur-satir").textContent="";$("#ana-haftalik-tutar").textContent="••••";pdDugumleriDegistir($("#hafta-dokumu"));}
+    if(gizliMod){
+      for(const id of ["tahmin-kart","esik-uyari","ana-hedef-kart","hedef-kart","yildonumu-kart"])document.getElementById(id)?.classList.add("gizli");
+      $("#liste-sirket-hareket").textContent="";$("#hesap-bakiye").textContent="••••";$("#hesap-no-yazi").textContent="";
+      $("#sirket-hareket-kutu").classList.add("gizli");$("#sirket-hareket-ok").style.transform="rotate(0deg)";
+    }
+    $("#btn-goz").setAttribute("aria-pressed",String(gizliMod));hesapKartCiz();bildirimKutusuGuncelle();
     try{ localStorage.setItem("gizli", gizliMod?"1":"0"); }catch(e){}
     anaYukle();kartCiz();kartFormCiz();
     toast(gizliMod ? "Bakiyeler gizlendi 🙈" : "Bakiyeler görünür 👁️");
@@ -14363,7 +14744,7 @@ document.addEventListener("DOMContentLoaded", ()=>{
 
   /* Yıl raporunu paylaş */
   $("#btn-yil-paylas").addEventListener("click", async ()=>{
-    if(!yilSon || !yilSon.aylar.length){ toast("Önce yıl verisi yüklensin"); return; }
+    if(!yilSon || yilSon.yil!==aktifYil || yilSon.uid!==kullanici?.uid || !yilSon.aylar.length){toast("Önce yıl verisi yüklensin");return;}
     let m = "📊 *YIL RAPORU — "+yilSon.yil+"*\n"+((kullanici&&kullanici.displayName)||"")+"\n```\n";
     m += "AY        GÜN  MESAİ  HAKEDİŞ\n";
     yilSon.aylar.forEach(a=>{
@@ -14412,6 +14793,7 @@ document.addEventListener("DOMContentLoaded", ()=>{
   $("#odeme-tarih").value = tarihId(new Date());
   $("#odeme-ait-ay").addEventListener("change", odemeTarihiAyaGoreAyarla);
   const odemeFormSifirla = ()=>{
+    dekontEki.temizle();
     duzenlenenOdeme = null;
     $("#odeme-tutar").value=""; $("#odeme-not").value="";
     $("#btn-odeme-ekle").textContent = "Kaydet";
@@ -14419,19 +14801,11 @@ document.addEventListener("DOMContentLoaded", ()=>{
     odemeAitAySecDoldur();
   };
   $("#btn-odeme-vazgec").addEventListener("click", ()=>{ odemeFormSifirla(); toast("Düzenleme iptal edildi"); });
-  let dekontFoto = null;
-  $("#btn-dekont-foto").addEventListener("click", ()=> $("#dekont-foto-sec").click());
-  $("#dekont-foto-sec").addEventListener("change", async e=>{
-    const dosya = e.target.files && e.target.files[0];
-    e.target.value = "";
-    if(!dosya) return;
-    toast("Dekont küçültülüyor...");
-    try{
-      dekontFoto = await fotoSikistir(dosya);
-      const im = $("#dekont-onizle");
-      im.src = dekontFoto; im.classList.remove("gizli");
-      toast("Dekont hazır, Kaydet'e bas 🏦");
-    }catch(err){ toast("Fotoğraf eklenemedi, başka dene"); }
+  dekontEki=maliEkKur(false);
+  document.addEventListener("oturum-temizle",()=>{
+    $("#btn-odeme-ekle").textContent="Kaydet";
+    $("#btn-odeme-vazgec").classList.add("gizli");
+    $("#masraf-tutar").value=$("#masraf-aciklama").value="";
   });
   $("#btn-odeme-ekle").addEventListener("click", async ()=>{
     const tarih = $("#odeme-tarih").value;
@@ -14449,7 +14823,8 @@ document.addEventListener("DOMContentLoaded", ()=>{
        risk yok, ama yine de tutarlılık için düğme genel olarak kilitleniyor). */
     const btn = $("#btn-odeme-ekle");
     if(btn.disabled) return;
-    btn.disabled = true;
+    const nesil=maliOturum;
+    dekontEki.kilitle(true);
     try{
       if(duzenlenenOdeme){
         /* Not: burada duzenlenenOdeme.tarih değil aitAy'a bakıyoruz — kilit,
@@ -14457,11 +14832,10 @@ document.addEventListener("DOMContentLoaded", ()=>{
            değiştirdiğini) korumalı. Bir ödemenin tarihi Ağustos olup
            aitAy'ı Temmuz olabilir; o zaman korunması gereken Temmuz'dur. */
         if(ayKilitli(odemeAyi(duzenlenenOdeme)+"-15")){ toast("Kaydın sayıldığı ay kilitli 🔒"); return; }
-        await kokRef().collection("odemeler").doc(duzenlenenOdeme.id).update({
-          tarih, tutar, aitAy,
-          tur: $("#odeme-tur").value,
-          not: $("#odeme-not").value.trim()
-        });
+        const veri={tarih,tutar,aitAy,tur:$("#odeme-tur").value,not:$("#odeme-not").value.trim()};
+        if(dekontEki.foto)veri.dekontlu=true;
+        await maliKayitYaz("odemeler",veri,"dekontlar",dekontEki.foto,duzenlenenOdeme.id);
+        if(nesil!==maliOturum)return;
         odemeFormSifirla();
         toast("Ödeme güncellendi ✏️");
         return;
@@ -14472,14 +14846,10 @@ document.addEventListener("DOMContentLoaded", ()=>{
         not: $("#odeme-not").value.trim(),
         olusturma: firebase.firestore.FieldValue.serverTimestamp()
       };
-      if(dekontFoto) oVeri.dekontlu = true;
-      const oRef = await kokRef().collection("odemeler").add(oVeri);
-      if(dekontFoto){
-        try{ await kokRef().collection("dekontlar").doc(oRef.id).set({veri: dekontFoto}); }
-        catch(fe){ toast("Ödeme kaydedildi ama dekont yüklenemedi 😕"); }
-      }
-      dekontFoto = null;
-      const dOn = $("#dekont-onizle"); if(dOn) dOn.classList.add("gizli");
+      if(dekontEki.foto)oVeri.dekontlu=true;
+      await maliKayitYaz("odemeler",oVeri,"dekontlar",dekontEki.foto);
+      if(nesil!==maliOturum)return;
+      dekontEki.temizle();
       $("#odeme-tutar").value=""; $("#odeme-not").value="";
       const [ay_yy, ay_aa] = aitAy.split("-").map(Number);
       if(ay_yy!==aktifYil || (ay_aa-1)!==aktifAy){
@@ -14496,8 +14866,8 @@ document.addEventListener("DOMContentLoaded", ()=>{
       }else{
         toast("Para girişi kaydedildi 💵");
       }
-    }catch(e){ hataGoster(e); }
-    finally{ btn.disabled = false; }
+    }catch(e){if(nesil===maliOturum)hataGoster(e);}
+    finally{if(nesil===maliOturum)dekontEki.kilitle(false);}
   });
 
   /* ---------- Tutar onarımı: "5.000" → 5 TL kaydedilmiş kayıtları düzelt ---------- */
